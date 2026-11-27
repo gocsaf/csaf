@@ -97,7 +97,7 @@ type FileHash struct {
 // Hashes is a list of hashes.
 type Hashes struct {
 	FileHashes []FileHash `json:"file_hashes"` // required
-	FileName   string     `json:"filename"`    // required
+	Filename   string     `json:"filename"`    // required
 }
 
 // CPE represents a Common Platform Enumeration in an advisory.
@@ -186,10 +186,10 @@ var csafNoteCategoryPattern = alternativesUnmarshal(
 
 // Note reflects the 'Note' object of an advisory.
 type Note struct {
-	Audience     *string      `json:"audience,omitempty"`
-	NoteCategory NoteCategory `json:"category"` // required
-	Text         string       `json:"text"`     // required
-	Title        *string      `json:"title,omitempty"`
+	Audience *string      `json:"audience,omitempty"`
+	Category NoteCategory `json:"category"` // required
+	Text     string       `json:"text"`     // required
+	Title    *string      `json:"title,omitempty"`
 }
 
 // ReferenceCategory is the category of a note.
@@ -210,9 +210,9 @@ var csafReferenceCategoryPattern = alternativesUnmarshal(
 // resources that are related and considered related to either a surrounding part of
 // or the entire document and to be of value to the document consumer.
 type Reference struct {
-	ReferenceCategory *ReferenceCategory `json:"category,omitempty"` // optional, default: external
-	Summary           string             `json:"summary"`            // required
-	URL               string             `json:"url"`                // required
+	Category *ReferenceCategory `json:"category,omitempty"` // optional, default: external
+	Summary  string             `json:"summary"`            // required
+	URL      string             `json:"url"`                // required
 }
 
 // AggregateSeverity stands for the urgency with which the vulnerabilities of an advisory
@@ -247,8 +247,8 @@ var documentTLPLabelPattern = alternativesUnmarshal(
 
 // TLP provides details about the TLP classification of the document.
 type TLP struct {
-	DocumentTLPLabel DocumentTLPLabel `json:"label"` // required
-	URL              *string          `json:"url,omitempty"`
+	Label DocumentTLPLabel `json:"label"` // required
+	URL   *string          `json:"url,omitempty"`
 }
 
 // DocumentDistribution describes rules for sharing a document.
@@ -848,7 +848,7 @@ func (as *AggregateSeverity) Validate() error {
 
 // Validate validates a TLP classification.
 func (tlp *TLP) Validate() error {
-	if tlp.DocumentTLPLabel == "" {
+	if tlp.Label == "" {
 		return errors.New("'label' is missing or empty")
 	}
 	return nil
@@ -885,7 +885,7 @@ func (n *Note) Validate() error {
 	switch {
 	case n == nil:
 		return errors.New("is nil")
-	case n.NoteCategory == "":
+	case n.Category == "":
 		return errors.New("'category' is missing or empty")
 	case n.Text == "":
 		return errors.New("'text' is missing or empty")
@@ -1072,7 +1072,7 @@ func (hs *Hashes) Validate() error {
 	switch {
 	case len(hs.FileHashes) == 0:
 		return errors.New("'file_hashes' is missing or empty")
-	case hs.FileName == "":
+	case hs.Filename == "":
 		return errors.New("'filename' is missing or empty")
 	}
 	for i, fh := range hs.FileHashes {

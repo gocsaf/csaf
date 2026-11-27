@@ -68,7 +68,7 @@ type ROLIE struct {
 // Distribution is a distribution of a CSAF feed.
 type Distribution struct {
 	DirectoryURL *string `json:"directory_url,omitempty"`
-	Rolie        *ROLIE  `json:"rolie,omitempty"`
+	ROLIE        *ROLIE  `json:"rolie,omitempty"`
 }
 
 // TimeStamp represents a time stamp in a CSAF feed.
@@ -551,8 +551,8 @@ func (pk *PGPKey) Validate() error {
 // Validate checks if the distribution is valid.
 // Returns an error if the validation fails otherwise nil.
 func (d *Distribution) Validate() error {
-	if d.Rolie != nil {
-		if err := d.Rolie.Validate(); err != nil {
+	if d.ROLIE != nil {
+		if err := d.ROLIE.Validate(); err != nil {
 			return err
 		}
 	}
@@ -666,7 +666,7 @@ func NewProviderMetadataPrefix(prefix string, tlps []TLPLabel) *ProviderMetadata
 	}
 
 	pm.Distributions = []Distribution{{
-		Rolie: &ROLIE{
+		ROLIE: &ROLIE{
 			Feeds: feeds,
 		},
 	}}
