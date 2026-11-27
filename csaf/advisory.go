@@ -673,7 +673,7 @@ type CVSS2 struct {
 	ConfidentialityImpact      *CVSS20Cia                       `json:"confidentialityImpact,omitempty"`
 	IntegrityImpact            *CVSS20Cia                       `json:"integrityImpact,omitempty"`
 	AvailabilityImpact         *CVSS20Cia                       `json:"availabilityImpact,omitempty"`
-	BaseScore                  float64                          `json:"baseScore"` // required
+	BaseScore                  *float64                         `json:"baseScore"` // required
 	Exploitability             *CVSS20Exploitability            `json:"exploitability,omitempty"`
 	RemediationLevel           *CVSS20RemediationLevel          `json:"remediationLevel,omitempty"`
 	ReportConfidence           *CVSS20ReportConfidence          `json:"reportConfidence,omitempty"`
@@ -698,7 +698,7 @@ type CVSS3 struct {
 	ConfidentialityImpact         *CVSS3Cia                        `json:"confidentialityImpact,omitempty"`
 	IntegrityImpact               *CVSS3Cia                        `json:"integrityImpact,omitempty"`
 	AvailabilityImpact            *CVSS3Cia                        `json:"availabilityImpact,omitempty"`
-	BaseScore                     float64                          `json:"baseScore"`    // required
+	BaseScore                     *float64                         `json:"baseScore"`    // required
 	BaseSeverity                  CVSS3Severity                    `json:"baseSeverity"` // required
 	ExploitCodeMaturity           *CVSS3ExploitCodeMaturity        `json:"exploitCodeMaturity,omitempty"`
 	RemediationLevel              *CVSS3RemediationLevel           `json:"remediationLevel,omitempty"`
@@ -1429,6 +1429,8 @@ func (c *CVSS2) Validate() error {
 		return errors.New("'version' is missing or empty")
 	case c.VectorString == "":
 		return errors.New("'vectorString' is missing or empty")
+	case c.BaseScore == nil:
+		return errors.New("'baseScore' is missing")
 	}
 	return nil
 }
@@ -1440,6 +1442,8 @@ func (c *CVSS3) Validate() error {
 		return errors.New("'version' is missing or empty")
 	case c.VectorString == "":
 		return errors.New("'vectorString' is missing or empty")
+	case c.BaseScore == nil:
+		return errors.New("'baseScore' is missing")
 	case c.BaseSeverity == "":
 		return errors.New("'baseSeverity' is missing or empty")
 	}

@@ -157,9 +157,9 @@ type ProviderMetadata struct {
 	CanonicalURL            ProviderURL     `json:"canonical_url"` // required
 	Distributions           []Distribution  `json:"distributions,omitempty"`
 	LastUpdated             DateTime        `json:"last_updated"`               // required
-	ListOnCSAFAggregators   bool            `json:"list_on_CSAF_aggregators"`   // required
+	ListOnCSAFAggregators   *bool           `json:"list_on_CSAF_aggregators"`   // required
 	MetadataVersion         MetadataVersion `json:"metadata_version"`           // required
-	MirrorOnCSAFAggregators bool            `json:"mirror_on_CSAF_aggregators"` // required
+	MirrorOnCSAFAggregators *bool           `json:"mirror_on_CSAF_aggregators"` // required
 	PGPKeys                 []PGPKey        `json:"public_openpgp_keys,omitzero"`
 	Publisher               Publisher       `json:"publisher"` // required
 	Role                    MetadataRole    `json:"role"`      // required
@@ -569,6 +569,10 @@ func (pmd *ProviderMetadata) Validate() error {
 		return errors.New("last_updated is mandatory")
 	case pmd.MetadataVersion == "":
 		return errors.New("metadata_version is mandatory")
+	case pmd.ListOnCSAFAggregators == nil:
+		return errors.New("list_on_CSAF_aggregators is mandatory")
+	case pmd.MirrorOnCSAFAggregators == nil:
+		return errors.New("mirror_on_CSAF_aggregators is mandatory")
 	}
 
 	if err := pmd.Publisher.Validate(); err != nil {
@@ -618,8 +622,8 @@ func (pmd *ProviderMetadata) SetPGP(fingerprint, url string) {
 // be updated recently.
 func NewProviderMetadata(canonicalURL string) *ProviderMetadata {
 	pm := &ProviderMetadata{
-		ListOnCSAFAggregators:   true,
-		MirrorOnCSAFAggregators: true,
+		ListOnCSAFAggregators:   new(true),
+		MirrorOnCSAFAggregators: new(true),
 	}
 	pm.Defaults()
 	pm.SetLastUpdated(time.Now())
@@ -682,10 +686,7 @@ func (pmd *ProviderMetadata) WriteTo(w io.Writer) (int64, error) {
 // LoadProviderMetadata loads a metadata provider from a reader.
 func LoadProviderMetadata(r io.Reader) (*ProviderMetadata, error) {
 
-	pmd := ProviderMetadata{
-		ListOnCSAFAggregators:   true,
-		MirrorOnCSAFAggregators: true,
-	}
+	var pmd ProviderMetadata
 	if err := misc.StrictJSONParse(r, &pmd); err != nil {
 		return nil, err
 	}
