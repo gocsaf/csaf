@@ -47,32 +47,40 @@ func visitFullProductNames(
 	visit func(*csaf.FullProductName),
 ) {
 	// Iterate over all full product names
-	for i := range adv.ProductTree.FullProductNames {
-		fpn := &adv.ProductTree.FullProductNames[i]
-		if fpn.ProductID != "" {
-			visit(fpn)
+	if fpns := adv.ProductTree.FullProductNames; fpns != nil {
+		for _, fpn := range *fpns {
+			if fpn != nil && fpn.ProductID != nil {
+				visit(fpn)
+			}
 		}
 	}
 
 	// Iterate over branches recursively
 	var recBranch func(b *csaf.Branch)
 	recBranch = func(b *csaf.Branch) {
-		if fpn := b.Product; fpn != nil && fpn.ProductID != "" {
+		if b == nil {
+			return
+		}
+		if fpn := b.Product; fpn != nil && fpn.ProductID != nil {
 			visit(fpn)
 
 		}
-		for i := range b.Branches {
-			recBranch(&b.Branches[i])
+		for _, c := range b.Branches {
+			recBranch(c)
 		}
 	}
-	for i := range adv.ProductTree.Branches {
-		recBranch(&adv.ProductTree.Branches[i])
+	for _, b := range adv.ProductTree.Branches {
+		recBranch(b)
 	}
 
 	// Iterate over relationships
-	for i := range adv.ProductTree.Relationships {
-		if fpn := &adv.ProductTree.Relationships[i].FullProductName; fpn.ProductID != "" {
-			visit(fpn)
+	if rels := adv.ProductTree.RelationShips; rels != nil {
+		for _, rel := range *rels {
+			if rel != nil {
+				if fpn := rel.FullProductName; fpn != nil && fpn.ProductID != nil {
+					visit(fpn)
+				}
+			}
 		}
 	}
 }
@@ -107,7 +115,7 @@ func printProductIDMapping(adv *csaf.Advisory) error {
 
 	productIDMap := map[csaf.ProductID][]productNameHelperMapping{}
 	visitFullProductNames(adv, func(fpn *csaf.FullProductName) {
-		productIDMap[fpn.ProductID] = append(productIDMap[fpn.ProductID], productNameHelperMapping{
+		productIDMap[*fpn.ProductID] = append(productIDMap[*fpn.ProductID], productNameHelperMapping{
 			FullProductName:             fpn,
 			ProductIdentificationHelper: fpn.ProductIdentificationHelper,
 		})
@@ -119,7 +127,7 @@ func printProductIDMapping(adv *csaf.Advisory) error {
 func printProductIdentHelperMapping(adv *csaf.Advisory) error {
 	type productIdentIDMapping struct {
 		ProductNameHelperMapping csaf.ProductIdentificationHelper `json:"product_identification_helper"`
-		ProductID                csaf.ProductID                   `json:"product_id"`
+		ProductID                *csaf.ProductID                  `json:"product_id"`
 	}
 
 	productIdentMap := []productIdentIDMapping{}

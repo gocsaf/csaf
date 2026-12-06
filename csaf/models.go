@@ -53,9 +53,9 @@ var jsonURLPattern = patternUnmarshal(`\.json$`)
 
 // Feed is CSAF feed.
 type Feed struct {
-	Summary  *string  `json:"summary,omitempty"`
-	TLPLabel TLPLabel `json:"tlp_label"` // required
-	URL      JSONURL  `json:"url"`       // required
+	Summary  string    `json:"summary"`
+	TLPLabel *TLPLabel `json:"tlp_label"` // required
+	URL      *JSONURL  `json:"url"`       // required
 }
 
 // ROLIE is the ROLIE extension of the CSAF feed.
@@ -67,8 +67,8 @@ type ROLIE struct {
 
 // Distribution is a distribution of a CSAF feed.
 type Distribution struct {
-	DirectoryURL *string `json:"directory_url,omitempty"`
-	ROLIE        *ROLIE  `json:"rolie,omitempty"`
+	DirectoryURL string `json:"directory_url,omitempty"`
+	Rolie        *ROLIE `json:"rolie,omitempty"`
 }
 
 // TimeStamp represents a time stamp in a CSAF feed.
@@ -83,8 +83,8 @@ var fingerprintPattern = patternUnmarshal(`^[0-9a-fA-F]{40,}$`)
 // PGPKey is location and the fingerprint of the key
 // used to sign the CSAF documents.
 type PGPKey struct {
-	Fingerprint *Fingerprint `json:"fingerprint,omitempty"`
-	URL         string       `json:"url"` // required
+	Fingerprint Fingerprint `json:"fingerprint,omitempty"`
+	URL         *string     `json:"url"` // required
 }
 
 // Category is the category of the CSAF feed.
@@ -115,11 +115,11 @@ var csafCategoryPattern = alternativesUnmarshal(
 
 // Publisher is the publisher of the feed.
 type Publisher struct {
-	Category         Category `json:"category" toml:"category"`   // required
-	Name             string   `json:"name" toml:"name"`           // required
-	Namespace        string   `json:"namespace" toml:"namespace"` // required
-	ContactDetails   *string  `json:"contact_details,omitempty" toml:"contact_details"`
-	IssuingAuthority *string  `json:"issuing_authority,omitempty" toml:"issuing_authority"`
+	Category         *Category `json:"category" toml:"category"`   // required
+	Name             *string   `json:"name" toml:"name"`           // required
+	Namespace        *string   `json:"namespace" toml:"namespace"` // required
+	ContactDetails   string    `json:"contact_details,omitempty" toml:"contact_details"`
+	IssuingAuthority string    `json:"issuing_authority,omitempty" toml:"issuing_authority"`
 }
 
 // MetadataVersion is the metadata version of the feed.
@@ -154,15 +154,15 @@ var providerURLPattern = patternUnmarshal(`/provider-metadata\.json$`)
 
 // ProviderMetadata contains the metadata of the provider.
 type ProviderMetadata struct {
-	CanonicalURL            ProviderURL     `json:"canonical_url"` // required
-	Distributions           []Distribution  `json:"distributions,omitempty"`
-	LastUpdated             DateTime        `json:"last_updated"`               // required
-	ListOnCSAFAggregators   *bool           `json:"list_on_CSAF_aggregators"`   // required
-	MetadataVersion         MetadataVersion `json:"metadata_version"`           // required
-	MirrorOnCSAFAggregators *bool           `json:"mirror_on_CSAF_aggregators"` // required
-	PGPKeys                 []PGPKey        `json:"public_openpgp_keys,omitzero"`
-	Publisher               Publisher       `json:"publisher"` // required
-	Role                    MetadataRole    `json:"role"`      // required
+	CanonicalURL            *ProviderURL     `json:"canonical_url"` // required
+	Distributions           []Distribution   `json:"distributions,omitempty"`
+	LastUpdated             *TimeStamp       `json:"last_updated"` // required
+	ListOnCSAFAggregators   *bool            `json:"list_on_CSAF_aggregators"`
+	MetadataVersion         *MetadataVersion `json:"metadata_version"`           // required
+	MirrorOnCSAFAggregators *bool            `json:"mirror_on_CSAF_aggregators"` // required
+	PGPKeys                 []PGPKey         `json:"public_openpgp_keys,omitempty"`
+	Publisher               *Publisher       `json:"publisher,omitempty"` // required
+	Role                    *MetadataRole    `json:"role"`                // required
 }
 
 // AggregatorCategory is the category of the aggregator.
@@ -194,11 +194,11 @@ var aggregatorVersionPattern = alternativesUnmarshal(
 
 // AggregatorInfo reflects the 'aggregator' object in the aggregator.
 type AggregatorInfo struct {
-	Category         AggregatorCategory `json:"category" toml:"category"` // required
-	Name             string             `json:"name" toml:"name"`         // required
-	ContactDetails   *string            `json:"contact_details,omitempty" toml:"contact_details"`
-	IssuingAuthority *string            `json:"issuing_authority,omitempty" toml:"issuing_authority"`
-	Namespace        string             `json:"namespace" toml:"namespace"` // required
+	Category         *AggregatorCategory `json:"category,omitempty" toml:"category"` // required
+	Name             string              `json:"name" toml:"name"`                   // required
+	ContactDetails   string              `json:"contact_details,omitempty" toml:"contact_details"`
+	IssuingAuthority string              `json:"issuing_authority,omitempty" toml:"issuing_authority"`
+	Namespace        string              `json:"namespace" toml:"namespace"` // required
 }
 
 // AggregatorURL is the URL of the aggregator document.
@@ -208,38 +208,38 @@ var aggregatorURLPattern = patternUnmarshal(`/aggregator\.json$`)
 
 // AggregatorCSAFProviderMetadata reflects 'csaf_providers.metadata' in an aggregator.
 type AggregatorCSAFProviderMetadata struct {
-	LastUpdated DateTime      `json:"last_updated"` // required
-	Publisher   Publisher     `json:"publisher"`    // required
+	LastUpdated *TimeStamp    `json:"last_updated,omitempty"` // required
+	Publisher   *Publisher    `json:"publisher,omitempty"`    // required
 	Role        *MetadataRole `json:"role,omitempty"`
-	URL         ProviderURL   `json:"url"` // required
+	URL         *ProviderURL  `json:"url,omitempty"` // required
 }
 
 // AggregatorCSAFProvider reflects one 'csaf_trusted_provider' in an aggregator.
 type AggregatorCSAFProvider struct {
-	Metadata AggregatorCSAFProviderMetadata `json:"metadata"` // required
-	Mirrors  []ProviderURL                  `json:"mirrors,omitempty"`
+	Metadata *AggregatorCSAFProviderMetadata `json:"metadata,omitempty"` // required
+	Mirrors  []ProviderURL                   `json:"mirrors,omitempty"`  // required
 }
 
 // AggregatorCSAFPublisher reflects one publisher in an aggregator.
 type AggregatorCSAFPublisher struct {
-	Metadata       AggregatorCSAFProviderMetadata `json:"metadata"`        // required
-	Mirrors        []ProviderURL                  `json:"mirrors"`         // required
-	UpdateInterval string                         `json:"update_interval"` // required
+	Metadata       *AggregatorCSAFProviderMetadata `json:"metadata,omitempty"`        // required
+	Mirrors        []ProviderURL                   `json:"mirrors,omitempty"`         // required
+	UpdateInterval string                          `json:"update_interval,omitempty"` // required
 }
 
 // Aggregator is the CSAF Aggregator.
 type Aggregator struct {
-	Aggregator     AggregatorInfo            `json:"aggregator"`         // required
-	Version        AggregatorVersion         `json:"aggregator_version"` // required
-	CanonicalURL   AggregatorURL             `json:"canonical_url"`      // required
-	CSAFProviders  []AggregatorCSAFProvider  `json:"csaf_providers"`     // required
-	CSAFPublishers []AggregatorCSAFPublisher `json:"csaf_publishers,omitempty"`
-	LastUpdated    DateTime                  `json:"last_updated"` // required
+	Aggregator     *AggregatorInfo            `json:"aggregator,omitempty"`         // required
+	Version        *AggregatorVersion         `json:"aggregator_version,omitempty"` // required
+	CanonicalURL   *AggregatorURL             `json:"canonical_url,omitempty"`      // required
+	CSAFProviders  []*AggregatorCSAFProvider  `json:"csaf_providers,omitempty"`     // required
+	CSAFPublishers []*AggregatorCSAFPublisher `json:"csaf_publishers,omitempty"`
+	LastUpdated    *TimeStamp                 `json:"last_updated,omitempty"` // required
 }
 
 // Validate validates the current state of the AggregatorCategory.
 func (ac *AggregatorCategory) Validate() error {
-	if ac == nil || *ac == "" {
+	if ac == nil {
 		return errors.New("aggregator.aggregator.category is mandatory")
 	}
 	return nil
@@ -247,7 +247,7 @@ func (ac *AggregatorCategory) Validate() error {
 
 // Validate validates the current state of the AggregatorVersion.
 func (av *AggregatorVersion) Validate() error {
-	if av == nil || *av == "" {
+	if av == nil {
 		return errors.New("aggregator.aggregator_version is mandatory")
 	}
 	return nil
@@ -255,7 +255,7 @@ func (av *AggregatorVersion) Validate() error {
 
 // Validate validates the current state of the AggregatorURL.
 func (au *AggregatorURL) Validate() error {
-	if au == nil || *au == "" {
+	if au == nil {
 		return errors.New("aggregator.aggregator_url is mandatory")
 	}
 	return nil
@@ -280,13 +280,16 @@ func (acpm *AggregatorCSAFProviderMetadata) Validate() error {
 	if acpm == nil {
 		return errors.New("aggregator.csaf_providers[].metadata is mandatory")
 	}
-	if acpm.LastUpdated == "" {
+	if acpm.LastUpdated == nil {
 		return errors.New("aggregator.csaf_providers[].metadata.last_updated is mandatory")
+	}
+	if acpm.Publisher == nil {
+		return errors.New("aggregator.csaf_providers[].metadata.publisher is mandatory")
 	}
 	if err := acpm.Publisher.Validate(); err != nil {
 		return err
 	}
-	if acpm.URL == "" {
+	if acpm.URL == nil {
 		return errors.New("aggregator.csaf_providers[].metadata.url is mandatory")
 	}
 	return nil
@@ -316,8 +319,8 @@ func (a *Aggregator) Validate() error {
 			return err
 		}
 	}
-	if a.LastUpdated == "" {
-		return errors.New("aggregator.last_updated is mandatory")
+	if a.LastUpdated == nil {
+		return errors.New("aggregator.LastUpdate == nil")
 	}
 	return nil
 }
@@ -448,13 +451,23 @@ func (ts TimeStamp) MarshalText() ([]byte, error) {
 	return []byte(time.Time(ts).Format(time.RFC3339)), nil
 }
 
-// Defaults fills the default role and metadata version into the provider metadata.
+// Defaults fills the correct default values into the provider metadata.
 func (pmd *ProviderMetadata) Defaults() {
-	if pmd.Role == "" {
-		pmd.Role = MetadataRoleTrustedProvider
+	if pmd.Role == nil {
+		role := MetadataRoleTrustedProvider
+		pmd.Role = &role
 	}
-	if pmd.MetadataVersion == "" {
-		pmd.MetadataVersion = MetadataVersion20
+	if pmd.ListOnCSAFAggregators == nil {
+		t := true
+		pmd.ListOnCSAFAggregators = &t
+	}
+	if pmd.MirrorOnCSAFAggregators == nil {
+		t := true
+		pmd.MirrorOnCSAFAggregators = &t
+	}
+	if pmd.MetadataVersion == nil {
+		mdv := MetadataVersion20
+		pmd.MetadataVersion = &mdv
 	}
 }
 
@@ -463,20 +476,20 @@ func (pmd *ProviderMetadata) Defaults() {
 func (pmd *ProviderMetadata) AddDirectoryDistribution(url string) {
 	// Avoid duplicates.
 	for i := range pmd.Distributions {
-		if directoryURL := pmd.Distributions[i].DirectoryURL; directoryURL != nil && *directoryURL == url {
+		if pmd.Distributions[i].DirectoryURL == url {
 			return
 		}
 	}
-	pmd.Distributions = append(pmd.Distributions, Distribution{DirectoryURL: &url})
+	pmd.Distributions = append(pmd.Distributions, Distribution{DirectoryURL: url})
 }
 
 // Validate checks if the feed is valid.
 // Returns an error if the validation fails otherwise nil.
 func (f *Feed) Validate() error {
 	switch {
-	case f.TLPLabel == "":
+	case f.TLPLabel == nil:
 		return errors.New("feed[].tlp_label is mandatory")
-	case f.URL == "":
+	case f.URL == nil:
 		return errors.New("feed[].url is mandatory")
 	}
 	return nil
@@ -502,11 +515,11 @@ func (p *Publisher) Validate() error {
 	switch {
 	case p == nil:
 		return errors.New("publisher is mandatory")
-	case p.Category == "":
+	case p.Category == nil:
 		return errors.New("publisher.category is mandatory")
-	case p.Name == "":
+	case p.Name == nil:
 		return errors.New("publisher.name is mandatory")
-	case p.Namespace == "":
+	case p.Namespace == nil:
 		return errors.New("publisher.namespace is mandatory")
 	}
 	return nil
@@ -531,18 +544,18 @@ func (p *Publisher) Equals(o *Publisher) bool {
 	case o == nil:
 		return false
 	default:
-		return p.Category == o.Category &&
-			p.Name == o.Name &&
-			p.Namespace == o.Namespace &&
-			strPtrEquals(p.ContactDetails, o.ContactDetails) &&
-			strPtrEquals(p.IssuingAuthority, o.IssuingAuthority)
+		return strPtrEquals((*string)(p.Category), (*string)(o.Category)) &&
+			strPtrEquals(p.Name, o.Name) &&
+			strPtrEquals(p.Namespace, o.Namespace) &&
+			p.ContactDetails == o.ContactDetails &&
+			p.IssuingAuthority == o.IssuingAuthority
 	}
 }
 
 // Validate checks if the PGPKey is valid.
 // Returns an error if the validation fails otherwise nil.
 func (pk *PGPKey) Validate() error {
-	if pk.URL == "" {
+	if pk.URL == nil {
 		return errors.New("pgp_key[].url is mandatory")
 	}
 	return nil
@@ -551,8 +564,8 @@ func (pk *PGPKey) Validate() error {
 // Validate checks if the distribution is valid.
 // Returns an error if the validation fails otherwise nil.
 func (d *Distribution) Validate() error {
-	if d.ROLIE != nil {
-		if err := d.ROLIE.Validate(); err != nil {
+	if d.Rolie != nil {
+		if err := d.Rolie.Validate(); err != nil {
 			return err
 		}
 	}
@@ -563,16 +576,12 @@ func (d *Distribution) Validate() error {
 // Returns an error if the validation fails otherwise nil.
 func (pmd *ProviderMetadata) Validate() error {
 	switch {
-	case pmd.CanonicalURL == "":
+	case pmd.CanonicalURL == nil:
 		return errors.New("canonical_url is mandatory")
-	case pmd.LastUpdated == "":
+	case pmd.LastUpdated == nil:
 		return errors.New("last_updated is mandatory")
-	case pmd.MetadataVersion == "":
+	case pmd.MetadataVersion == nil:
 		return errors.New("metadata_version is mandatory")
-	case pmd.ListOnCSAFAggregators == nil:
-		return errors.New("list_on_CSAF_aggregators is mandatory")
-	case pmd.MirrorOnCSAFAggregators == nil:
-		return errors.New("mirror_on_CSAF_aggregators is mandatory")
 	}
 
 	if err := pmd.Publisher.Validate(); err != nil {
@@ -596,7 +605,8 @@ func (pmd *ProviderMetadata) Validate() error {
 
 // SetLastUpdated updates the last updated timestamp of the feed.
 func (pmd *ProviderMetadata) SetLastUpdated(t time.Time) {
-	pmd.LastUpdated = NewDateTime(t.UTC())
+	ts := TimeStamp(t.UTC())
+	pmd.LastUpdated = &ts
 }
 
 // SetPGP sets the fingerprint and URL of the OpenPGP key
@@ -605,15 +615,14 @@ func (pmd *ProviderMetadata) SetLastUpdated(t time.Time) {
 // If there is no such key it is append to the list of keys.
 func (pmd *ProviderMetadata) SetPGP(fingerprint, url string) {
 	for i := range pmd.PGPKeys {
-		if fp := pmd.PGPKeys[i].Fingerprint; fp != nil && strings.EqualFold(string(*fp), fingerprint) {
-			pmd.PGPKeys[i].URL = url
+		if strings.EqualFold(string(pmd.PGPKeys[i].Fingerprint), fingerprint) {
+			pmd.PGPKeys[i].URL = &url
 			return
 		}
 	}
-	fp := Fingerprint(fingerprint)
 	pmd.PGPKeys = append(pmd.PGPKeys, PGPKey{
-		Fingerprint: &fp,
-		URL:         url,
+		Fingerprint: Fingerprint(fingerprint),
+		URL:         &url,
 	})
 }
 
@@ -621,13 +630,11 @@ func (pmd *ProviderMetadata) SetPGP(fingerprint, url string) {
 // Valid default values are set and the feed is considered to
 // be updated recently.
 func NewProviderMetadata(canonicalURL string) *ProviderMetadata {
-	pm := &ProviderMetadata{
-		ListOnCSAFAggregators:   new(true),
-		MirrorOnCSAFAggregators: new(true),
-	}
+	pm := new(ProviderMetadata)
 	pm.Defaults()
 	pm.SetLastUpdated(time.Now())
-	pm.CanonicalURL = ProviderURL(canonicalURL)
+	cu := ProviderURL(canonicalURL)
+	pm.CanonicalURL = &cu
 	return pm
 }
 
@@ -657,16 +664,16 @@ func NewProviderMetadataPrefix(prefix string, tlps []TLPLabel) *ProviderMetadata
 		feed := "csaf-feed-tlp-" + lt + ".json"
 		url := JSONURL(prefix + "/" + lt + "/" + feed)
 
-		summary := "TLP:" + string(t) + " advisories"
+		t := t
 		feeds[i] = Feed{
-			Summary:  &summary,
-			TLPLabel: t,
-			URL:      url,
+			Summary:  "TLP:" + string(t) + " advisories",
+			TLPLabel: &t,
+			URL:      &url,
 		}
 	}
 
 	pm.Distributions = []Distribution{{
-		ROLIE: &ROLIE{
+		Rolie: &ROLIE{
 			Feeds: feeds,
 		},
 	}}

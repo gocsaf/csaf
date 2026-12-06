@@ -56,33 +56,44 @@ func (pt *ProductTree) FindProductIdentificationHelpers(
 	visit func(*ProductIdentificationHelper),
 ) {
 	// Iterate over all full product names
-	for _, fpn := range pt.FullProductNames {
-		if fpn.ProductID == id &&
-			fpn.ProductIdentificationHelper != nil {
-			visit(fpn.ProductIdentificationHelper)
+	if fpns := pt.FullProductNames; fpns != nil {
+		for _, fpn := range *fpns {
+			if fpn != nil &&
+				fpn.ProductID != nil && *fpn.ProductID == id &&
+				fpn.ProductIdentificationHelper != nil {
+				visit(fpn.ProductIdentificationHelper)
+			}
 		}
 	}
 
 	// Iterate over branches recursively
 	var recBranch func(b *Branch)
 	recBranch = func(b *Branch) {
+		if b == nil {
+			return
+		}
 		if fpn := b.Product; fpn != nil &&
-			fpn.ProductID == id &&
+			fpn.ProductID != nil && *fpn.ProductID == id &&
 			fpn.ProductIdentificationHelper != nil {
 			visit(fpn.ProductIdentificationHelper)
 		}
-		for i := range b.Branches {
-			recBranch(&b.Branches[i])
+		for _, c := range b.Branches {
+			recBranch(c)
 		}
 	}
-	for i := range pt.Branches {
-		recBranch(&pt.Branches[i])
+	for _, b := range pt.Branches {
+		recBranch(b)
 	}
 
 	// Iterate over relationships
-	for _, rel := range pt.Relationships {
-		if fpn := rel.FullProductName; fpn.ProductID == id && fpn.ProductIdentificationHelper != nil {
-			visit(fpn.ProductIdentificationHelper)
+	if rels := pt.RelationShips; rels != nil {
+		for _, rel := range *rels {
+			if rel != nil {
+				if fpn := rel.FullProductName; fpn != nil && fpn.ProductID != nil &&
+					*fpn.ProductID == id && fpn.ProductIdentificationHelper != nil {
+					visit(fpn.ProductIdentificationHelper)
+				}
+			}
 		}
 	}
 }

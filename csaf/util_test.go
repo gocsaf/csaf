@@ -16,8 +16,8 @@ import (
 func TestProductTree_FindProductIdentificationHelpers(t *testing.T) {
 	type fields struct {
 		Branches         Branches
-		FullProductNames FullProductNames
-		Relationships    Relationships
+		FullProductNames *FullProductNames
+		RelationShips    *Relationships
 	}
 	type args struct {
 		id ProductID
@@ -38,8 +38,8 @@ func TestProductTree_FindProductIdentificationHelpers(t *testing.T) {
 		{
 			name: "product tree with matching full product names",
 			fields: fields{
-				FullProductNames: FullProductNames{{
-					ProductID: ProductID("CSAFPID-0001"),
+				FullProductNames: &FullProductNames{{
+					ProductID: &[]ProductID{"CSAFPID-0001"}[0],
 					ProductIdentificationHelper: &ProductIdentificationHelper{
 						CPE: &[]CPE{"cpe:2.3:a:microsoft:internet_explorer:1.0.0:beta:*:*:*:*:*:*"}[0],
 					},
@@ -55,8 +55,8 @@ func TestProductTree_FindProductIdentificationHelpers(t *testing.T) {
 		{
 			name: "product tree with no matching full product names",
 			fields: fields{
-				FullProductNames: FullProductNames{{
-					ProductID: ProductID("CSAFPID-0001"),
+				FullProductNames: &FullProductNames{{
+					ProductID: &[]ProductID{"CSAFPID-0001"}[0],
 					ProductIdentificationHelper: &ProductIdentificationHelper{
 						CPE: &[]CPE{"cpe:2.3:a:microsoft:internet_explorer:1.0.0:beta:*:*:*:*:*:*"}[0],
 					},
@@ -71,17 +71,17 @@ func TestProductTree_FindProductIdentificationHelpers(t *testing.T) {
 			name: "product tree with matching branches",
 			fields: fields{
 				Branches: Branches{{
-					Name: "beta",
+					Name: &[]string{"beta"}[0],
 					Product: &FullProductName{
-						ProductID: ProductID("CSAFPID-0001"),
+						ProductID: &[]ProductID{"CSAFPID-0001"}[0],
 						ProductIdentificationHelper: &ProductIdentificationHelper{
 							CPE: &[]CPE{"cpe:2.3:a:microsoft:internet_explorer:1.0.0:beta:*:*:*:*:*:*"}[0],
 						},
 					},
 					Branches: Branches{{
-						Name: "beta-2",
+						Name: &[]string{"beta-2"}[0],
 						Product: &FullProductName{
-							ProductID: ProductID("CSAFPID-0001"),
+							ProductID: &[]ProductID{"CSAFPID-0001"}[0],
 							ProductIdentificationHelper: &ProductIdentificationHelper{
 								CPE: &[]CPE{"cpe:2.3:a:microsoft:internet_explorer:1.0.0:beta-2:*:*:*:*:*:*"}[0],
 							},
@@ -102,17 +102,17 @@ func TestProductTree_FindProductIdentificationHelpers(t *testing.T) {
 			name: "product tree with no matching branches",
 			fields: fields{
 				Branches: Branches{{
-					Name: "beta",
+					Name: &[]string{"beta"}[0],
 					Product: &FullProductName{
-						ProductID: ProductID("CSAFPID-0001"),
+						ProductID: &[]ProductID{"CSAFPID-0001"}[0],
 						ProductIdentificationHelper: &ProductIdentificationHelper{
 							CPE: &[]CPE{"cpe:2.3:a:microsoft:internet_explorer:1.0.0:beta:*:*:*:*:*:*"}[0],
 						},
 					},
 					Branches: Branches{{
-						Name: "beta-2",
+						Name: &[]string{"beta-2"}[0],
 						Product: &FullProductName{
-							ProductID: ProductID("CSAFPID-0001"),
+							ProductID: &[]ProductID{"CSAFPID-0001"}[0],
 							ProductIdentificationHelper: &ProductIdentificationHelper{
 								CPE: &[]CPE{"cpe:2.3:a:microsoft:internet_explorer:1.0.0:beta-2:*:*:*:*:*:*"}[0],
 							},
@@ -128,9 +128,9 @@ func TestProductTree_FindProductIdentificationHelpers(t *testing.T) {
 		{
 			name: "product tree with matching relationships",
 			fields: fields{
-				Relationships: Relationships{{
-					FullProductName: FullProductName{
-						ProductID: ProductID("CSAFPID-0001"),
+				RelationShips: &Relationships{{
+					FullProductName: &FullProductName{
+						ProductID: &[]ProductID{"CSAFPID-0001"}[0],
 						ProductIdentificationHelper: &ProductIdentificationHelper{
 							CPE: &[]CPE{"cpe:2.3:a:microsoft:internet_explorer:1.0.0:beta:*:*:*:*:*:*"}[0],
 						},
@@ -147,9 +147,9 @@ func TestProductTree_FindProductIdentificationHelpers(t *testing.T) {
 		{
 			name: "product tree with no matching relationships",
 			fields: fields{
-				Relationships: Relationships{{
-					FullProductName: FullProductName{
-						ProductID: ProductID("CSAFPID-0001"),
+				RelationShips: &Relationships{{
+					FullProductName: &FullProductName{
+						ProductID: &[]ProductID{"CSAFPID-0001"}[0],
 						ProductIdentificationHelper: &ProductIdentificationHelper{
 							CPE: &[]CPE{"cpe:2.3:a:microsoft:internet_explorer:1.0.0:beta:*:*:*:*:*:*"}[0],
 						},
@@ -171,7 +171,7 @@ func TestProductTree_FindProductIdentificationHelpers(t *testing.T) {
 			pt := &ProductTree{
 				Branches:         test.fields.Branches,
 				FullProductNames: test.fields.FullProductNames,
-				Relationships:    test.fields.Relationships,
+				RelationShips:    test.fields.RelationShips,
 			}
 			if got := pt.CollectProductIdentificationHelpers(test.args.id); !reflect.DeepEqual(got, test.want) {
 				tt.Errorf("ProductTree.FindProductIdentificationHelpers() = %v, want %v",

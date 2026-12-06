@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 
 	"github.com/gocsaf/csaf/v4/internal/misc"
@@ -21,14 +22,14 @@ import (
 // Acknowledgment reflects the 'acknowledgment' object in the list of acknowledgments.
 // It must at least have one property.
 type Acknowledgment struct {
-	Names        []string `json:"names,omitempty"`
-	Organization *string  `json:"organization,omitempty"`
-	Summary      *string  `json:"summary,omitempty"`
-	URLs         []string `json:"urls,omitempty"`
+	Names        []*string `json:"names,omitempty"`
+	Organization *string   `json:"organization,omitempty"`
+	Summary      *string   `json:"summary,omitempty"`
+	URLs         []*string `json:"urls,omitempty"`
 }
 
 // Acknowledgments is a list of Acknowledgment elements.
-type Acknowledgments []Acknowledgment
+type Acknowledgments []*Acknowledgment
 
 // BranchCategory is the category of a branch.
 type BranchCategory string
@@ -80,7 +81,7 @@ var csafBranchCategoryPattern = alternativesUnmarshal(
 type ProductID string
 
 // Products is a list of one or more unique ProductID elements.
-type Products []ProductID
+type Products []*ProductID
 
 // FileHashValue represents the value of a hash.
 type FileHashValue string
@@ -90,14 +91,14 @@ var fileHashValuePattern = patternUnmarshal(`^[0-9a-fA-F]{32,}$`)
 // FileHash is checksum hash.
 // Values for 'algorithm' are derived from the currently supported digests OpenSSL. Leading dashes were removed.
 type FileHash struct {
-	Algorithm string        `json:"algorithm"` // required, default: sha256
-	Value     FileHashValue `json:"value"`     // required
+	Algorithm *string        `json:"algorithm"` // required, default: sha256
+	Value     *FileHashValue `json:"value"`     // required
 }
 
 // Hashes is a list of hashes.
 type Hashes struct {
-	FileHashes []FileHash `json:"file_hashes"` // required
-	Filename   string     `json:"filename"`    // required
+	FileHashes []*FileHash `json:"file_hashes"` // required
+	FileName   *string     `json:"filename"`    // required
 }
 
 // CPE represents a Common Platform Enumeration in an advisory.
@@ -112,35 +113,35 @@ var pURLPattern = patternUnmarshal("^pkg:[A-Za-z\\.\\-\\+][A-Za-z0-9\\.\\-\\+]*/
 
 // XGenericURI represents an identifier for a product.
 type XGenericURI struct {
-	Namespace string `json:"namespace"` // required
-	URI       string `json:"uri"`       // required
+	Namespace *string `json:"namespace"` //  required
+	URI       *string `json:"uri"`       //  required
 }
 
 // XGenericURIs is a list of XGenericURI.
-type XGenericURIs []XGenericURI
+type XGenericURIs []*XGenericURI
 
 // ProductIdentificationHelper bundles product identifier information.
 // Supported formats for SBOMs are SPDX, CycloneDX, and SWID
 type ProductIdentificationHelper struct {
 	CPE           *CPE         `json:"cpe,omitempty"`
-	Hashes        []Hashes     `json:"hashes,omitempty"`
-	ModelNumbers  []string     `json:"model_numbers,omitempty"` // unique elements
+	Hashes        []*Hashes    `json:"hashes,omitempty"`
+	ModelNumbers  []*string    `json:"model_numbers,omitempty"` // unique elements
 	PURL          *PURL        `json:"purl,omitempty"`
-	SBOMURLs      []string     `json:"sbom_urls,omitempty"`
-	SerialNumbers []string     `json:"serial_numbers,omitempty"` // unique elements
-	SKUs          []string     `json:"skus,omitempty"`
+	SBOMURLs      []*string    `json:"sbom_urls,omitempty"`
+	SerialNumbers []*string    `json:"serial_numbers,omitempty"` // unique elements
+	SKUs          []*string    `json:"skus,omitempty"`
 	XGenericURIs  XGenericURIs `json:"x_generic_uris,omitempty"`
 }
 
 // FullProductName is the full name of a product.
 type FullProductName struct {
-	Name                        string                       `json:"name"`       // required
-	ProductID                   ProductID                    `json:"product_id"` // required
+	Name                        *string                      `json:"name"`       // required
+	ProductID                   *ProductID                   `json:"product_id"` // required
 	ProductIdentificationHelper *ProductIdentificationHelper `json:"product_identification_helper,omitempty"`
 }
 
 // FullProductNames is a list of FullProductName.
-type FullProductNames []FullProductName
+type FullProductNames []*FullProductName
 
 // Branch reflects the 'branch' object in the list of branches.
 // It may contain either the property Branches OR Product.
@@ -150,8 +151,8 @@ type FullProductNames []FullProductName
 // version ranges.
 type Branch struct {
 	Branches Branches         `json:"branches,omitempty"`
-	Category BranchCategory   `json:"category"` // required
-	Name     string           `json:"name"`     // required
+	Category *BranchCategory  `json:"category"` // required
+	Name     *string          `json:"name"`     // required
 	Product  *FullProductName `json:"product,omitempty"`
 }
 
@@ -186,10 +187,10 @@ var csafNoteCategoryPattern = alternativesUnmarshal(
 
 // Note reflects the 'Note' object of an advisory.
 type Note struct {
-	Audience *string      `json:"audience,omitempty"`
-	Category NoteCategory `json:"category"` // required
-	Text     string       `json:"text"`     // required
-	Title    *string      `json:"title,omitempty"`
+	Audience     *string       `json:"audience,omitempty"`
+	NoteCategory *NoteCategory `json:"category"` // required
+	Text         *string       `json:"text"`     // required
+	Title        *string       `json:"title,omitempty"`
 }
 
 // ReferenceCategory is the category of a note.
@@ -210,16 +211,16 @@ var csafReferenceCategoryPattern = alternativesUnmarshal(
 // resources that are related and considered related to either a surrounding part of
 // or the entire document and to be of value to the document consumer.
 type Reference struct {
-	Category *ReferenceCategory `json:"category,omitempty"` // optional, default: external
-	Summary  string             `json:"summary"`            // required
-	URL      string             `json:"url"`                // required
+	ReferenceCategory *string `json:"category"` // optional, default: external
+	Summary           *string `json:"summary"`  // required
+	URL               *string `json:"url"`      // required
 }
 
 // AggregateSeverity stands for the urgency with which the vulnerabilities of an advisory
 // (not a specific one) should be addressed.
 type AggregateSeverity struct {
 	Namespace *string `json:"namespace,omitempty"`
-	Text      string  `json:"text"` // required
+	Text      *string `json:"text"` // required
 }
 
 // DocumentCategory represents a category of a document.
@@ -235,20 +236,10 @@ const CSAFVersion20 Version = "2.0"
 
 var csafVersionPattern = alternativesUnmarshal(string(CSAFVersion20))
 
-// DocumentTLPLabel is the traffic light policy of a CSAF 2.0 advisory.
-type DocumentTLPLabel string
-
-var documentTLPLabelPattern = alternativesUnmarshal(
-	TLPLabelWhite,
-	TLPLabelGreen,
-	TLPLabelAmber,
-	TLPLabelRed,
-)
-
 // TLP provides details about the TLP classification of the document.
 type TLP struct {
-	Label DocumentTLPLabel `json:"label"` // required
-	URL   *string          `json:"url,omitempty"`
+	DocumentTLPLabel *TLPLabel `json:"label"` // required
+	URL              *string   `json:"url,omitempty"`
 }
 
 // DocumentDistribution describes rules for sharing a document.
@@ -259,11 +250,11 @@ type DocumentDistribution struct {
 
 // DocumentPublisher provides information about the publishing entity.
 type DocumentPublisher struct {
-	Category         Category `json:"category"` // required
-	ContactDetails   *string  `json:"contact_details,omitempty"`
-	IssuingAuthority *string  `json:"issuing_authority,omitempty"`
-	Name             string   `json:"name"`      // required
-	Namespace        string   `json:"namespace"` // required
+	Category         *Category `json:"category"` // required
+	ContactDetails   *string   `json:"contact_details,omitempty"`
+	IssuingAuthority *string   `json:"issuing_authority,omitempty"`
+	Name             *string   `json:"name"`      // required
+	Namespace        *string   `json:"namespace"` // required
 }
 
 // RevisionNumber specifies a version string to denote clearly the evolution of the content of the document.
@@ -273,7 +264,7 @@ var versionPattern = patternUnmarshal("^(0|[1-9][0-9]*)$|^((0|[1-9]\\d*)\\.(0|[1
 
 // Engine contains information about the engine that generated the CSAF document.
 type Engine struct {
-	Name    string  `json:"name"` // required
+	Name    *string `json:"name"` // required
 	Version *string `json:"version,omitempty"`
 }
 
@@ -281,8 +272,8 @@ type Engine struct {
 // These items will reference when the document was actually created,
 // including the date it was generated and the entity that generated it.
 type Generator struct {
-	Date   *DateTime `json:"date,omitempty"`
-	Engine Engine    `json:"engine"` // required
+	Date   *string `json:"date,omitempty"`
+	Engine *Engine `json:"engine"` // required
 }
 
 // TrackingID is a unique identifier for the document.
@@ -292,10 +283,10 @@ var trackingIDPattern = patternUnmarshal("^[\\S](.*[\\S])?$")
 
 // Revision contains information about one revision of the document.
 type Revision struct {
-	Date          DateTime       `json:"date"` // required
-	LegacyVersion *string        `json:"legacy_version,omitempty"`
-	Number        RevisionNumber `json:"number"`  // required
-	Summary       string         `json:"summary"` // required
+	Date          *string         `json:"date"` // required
+	LegacyVersion *string         `json:"legacy_version,omitempty"`
+	Number        *RevisionNumber `json:"number"`  // required
+	Summary       *string         `json:"summary"` // required
 }
 
 // TrackingStatus is the category of a publisher.
@@ -316,18 +307,18 @@ var csafTrackingStatusPattern = alternativesUnmarshal(
 	string(CSAFTrackingStatusInterim))
 
 // Revisions is a list of Revision.
-type Revisions []Revision
+type Revisions []*Revision
 
 // Tracking holds information that is necessary to track a CSAF document.
 type Tracking struct {
-	Aliases            []string       `json:"aliases,omitempty"`    // unique elements
-	CurrentReleaseDate DateTime       `json:"current_release_date"` // required
-	Generator          *Generator     `json:"generator,omitempty"`
-	ID                 TrackingID     `json:"id"`                   // required
-	InitialReleaseDate DateTime       `json:"initial_release_date"` // required
-	RevisionHistory    Revisions      `json:"revision_history"`     // required
-	Status             TrackingStatus `json:"status"`               // required
-	Version            RevisionNumber `json:"version"`              // required
+	Aliases            []*string       `json:"aliases,omitempty"`    // unique elements
+	CurrentReleaseDate *string         `json:"current_release_date"` // required
+	Generator          *Generator      `json:"generator"`
+	ID                 *TrackingID     `json:"id"`                   // required
+	InitialReleaseDate *string         `json:"initial_release_date"` // required
+	RevisionHistory    Revisions       `json:"revision_history"`     // required
+	Status             *TrackingStatus `json:"status"`               // required
+	Version            *RevisionNumber `json:"version"`              // required
 }
 
 // Lang is a language identifier, corresponding to IETF BCP 47 / RFC 5646.
@@ -337,18 +328,18 @@ var langPattern = patternUnmarshal("^(([A-Za-z]{2,3}(-[A-Za-z]{3}(-[A-Za-z]{3}){
 
 // Document contains meta-data about an advisory.
 type Document struct {
-	Acknowledgments   Acknowledgments       `json:"acknowledgments,omitempty"`
+	Acknowledgments   *Acknowledgments      `json:"acknowledgments,omitempty"`
 	AggregateSeverity *AggregateSeverity    `json:"aggregate_severity,omitempty"`
-	Category          DocumentCategory      `json:"category"`     // required
-	CSAFVersion       Version               `json:"csaf_version"` // required
+	Category          *DocumentCategory     `json:"category"`     // required
+	CSAFVersion       *Version              `json:"csaf_version"` // required
 	Distribution      *DocumentDistribution `json:"distribution,omitempty"`
 	Lang              *Lang                 `json:"lang,omitempty"`
 	Notes             Notes                 `json:"notes,omitempty"`
-	Publisher         DocumentPublisher     `json:"publisher"` // required
+	Publisher         *DocumentPublisher    `json:"publisher"` // required
 	References        References            `json:"references,omitempty"`
 	SourceLang        *Lang                 `json:"source_lang,omitempty"`
-	Title             string                `json:"title"`    // required
-	Tracking          Tracking              `json:"tracking"` // required
+	Title             *string               `json:"title"`    // required
+	Tracking          *Tracking             `json:"tracking"` // required
 }
 
 // ProductGroupID is a reference token for product group instances.
@@ -356,16 +347,16 @@ type ProductGroupID string
 
 // ProductGroup is a group of products in the document that belong to one group.
 type ProductGroup struct {
-	GroupID    ProductGroupID `json:"group_id"`    // required
-	ProductIDs Products       `json:"product_ids"` // required, two or more unique elements
-	Summary    *string        `json:"summary,omitempty"`
+	GroupID    *string   `json:"group_id"`    // required
+	ProductIDs *Products `json:"product_ids"` // required, two or more unique elements
+	Summary    *string   `json:"summary,omitempty"`
 }
 
 // ProductGroups is a list of ProductGroup elements.
-type ProductGroups []ProductGroup
+type ProductGroups []*ProductGroup
 
 // ProductGroupIDs is a list of unique ProductGroupID elements.
-type ProductGroupIDs []ProductGroupID
+type ProductGroupIDs []*ProductGroupID
 
 // RelationshipCategory is the category of a relationship.
 type RelationshipCategory string
@@ -392,24 +383,24 @@ var csafRelationshipCategoryPattern = alternativesUnmarshal(
 
 // Relationship establishes a link between two existing FullProductName elements.
 type Relationship struct {
-	Category                  RelationshipCategory `json:"category"`                     // required
-	FullProductName           FullProductName      `json:"full_product_name"`            // required
-	ProductReference          ProductID            `json:"product_reference"`            // required
-	RelatesToProductReference ProductID            `json:"relates_to_product_reference"` // required
+	Category                  *RelationshipCategory `json:"category"`                     // required
+	FullProductName           *FullProductName      `json:"full_product_name"`            // required
+	ProductReference          *ProductID            `json:"product_reference"`            // required
+	RelatesToProductReference *ProductID            `json:"relates_to_product_reference"` // required
 }
 
 // Relationships is a list of Relationship.
-type Relationships []Relationship
+type Relationships []*Relationship
 
 // Branches is a list of Branch.
-type Branches []Branch
+type Branches []*Branch
 
 // ProductTree contains product names that can be referenced elsewhere in the document.
 type ProductTree struct {
-	Branches         Branches         `json:"branches,omitempty"`
-	FullProductNames FullProductNames `json:"full_product_names,omitempty"`
-	ProductGroups    ProductGroups    `json:"product_groups,omitempty"`
-	Relationships    Relationships    `json:"relationships,omitempty"`
+	Branches         Branches          `json:"branches,omitempty"`
+	FullProductNames *FullProductNames `json:"full_product_names,omitempty"`
+	ProductGroups    *ProductGroups    `json:"product_groups,omitempty"`
+	RelationShips    *Relationships    `json:"relationships,omitempty"`
 }
 
 // CVE holds the MITRE standard Common Vulnerabilities and Exposures (CVE) tracking number for a vulnerability.
@@ -424,8 +415,8 @@ var weaknessIDPattern = patternUnmarshal("^CWE-[1-9]\\d{0,5}$")
 
 // CWE holds the MITRE standard Common Weakness Enumeration (CWE) for the weakness associated.
 type CWE struct {
-	ID   WeaknessID `json:"id"`   // required
-	Name string     `json:"name"` // required
+	ID   *WeaknessID `json:"id"`   // required
+	Name *string     `json:"name"` // required
 }
 
 // FlagLabel is the label of a flag for a vulnerability.
@@ -455,23 +446,24 @@ var csafFlagLabelPattern = alternativesUnmarshal(
 // machine readable flag. For example, this could be a machine readable justification
 // code why a product is not affected.
 type Flag struct {
-	Date       *DateTime       `json:"date,omitempty"`
-	GroupIDs   ProductGroupIDs `json:"group_ids,omitempty"`
-	Label      FlagLabel       `json:"label"` // required
-	ProductIDs Products        `json:"product_ids,omitempty"`
+	Date     *string          `json:"date,omitempty"`
+	GroupIDs *ProductGroupIDs `json:"group_ids,omitempty"`
+	Label    *FlagLabel       `json:"label"` // required
+	//revive:disable-next-line:var-naming  until new major version w fix
+	ProductIds *Products `json:"product_ids,omitempty"`
 }
 
 // Flags is a list if Flag elements.
-type Flags []Flag
+type Flags []*Flag
 
 // VulnerabilityID is the identifier of a vulnerability.
 type VulnerabilityID struct {
-	SystemName string `json:"system_name"` // required
-	Text       string `json:"text"`        // required
+	SystemName *string `json:"system_name"` // required
+	Text       *string `json:"text"`        // required
 }
 
 // VulnerabilityIDs is a list of VulnerabilityID elements.
-type VulnerabilityIDs []VulnerabilityID
+type VulnerabilityIDs []*VulnerabilityID
 
 // InvolvementParty is the party of an involvement.
 type InvolvementParty string
@@ -528,26 +520,26 @@ var csafInvolvementStatusPattern = alternativesUnmarshal(
 // The ordered tuple of the values of party and date (if present) SHALL be unique within the involvements
 // of a vulnerability.
 type Involvement struct {
-	Date    *DateTime         `json:"date,omitempty"`
-	Party   InvolvementParty  `json:"party"`  // required
-	Status  InvolvementStatus `json:"status"` // required
-	Summary *string           `json:"summary,omitempty"`
+	Date    *string            `json:"date,omitempty"`
+	Party   *InvolvementParty  `json:"party"`  // required
+	Status  *InvolvementStatus `json:"status"` // required
+	Summary *string            `json:"summary,omitempty"`
 }
 
 // Involvements is a list of Involvement elements.
-type Involvements []Involvement
+type Involvements []*Involvement
 
 // ProductStatus contains different lists of ProductIDs which provide details on
 // the status of the referenced product related to the current vulnerability.
 type ProductStatus struct {
-	FirstAffected      Products `json:"first_affected,omitempty"`
-	FirstFixed         Products `json:"first_fixed,omitempty"`
-	Fixed              Products `json:"fixed,omitempty"`
-	KnownAffected      Products `json:"known_affected,omitempty"`
-	KnownNotAffected   Products `json:"known_not_affected,omitempty"`
-	LastAffected       Products `json:"last_affected,omitempty"`
-	Recommended        Products `json:"recommended,omitempty"`
-	UnderInvestigation Products `json:"under_investigation,omitempty"`
+	FirstAffected      *Products `json:"first_affected,omitempty"`
+	FirstFixed         *Products `json:"first_fixed,omitempty"`
+	Fixed              *Products `json:"fixed,omitempty"`
+	KnownAffected      *Products `json:"known_affected,omitempty"`
+	KnownNotAffected   *Products `json:"known_not_affected,omitempty"`
+	LastAffected       *Products `json:"last_affected,omitempty"`
+	Recommended        *Products `json:"recommended,omitempty"`
+	UnderInvestigation *Products `json:"under_investigation,omitempty"`
 }
 
 // RemediationCategory is the category of a remediation.
@@ -611,24 +603,26 @@ var csafRestartRequiredCategoryPattern = alternativesUnmarshal(
 // RestartRequired provides information on category of restart is required by this remediation to become
 // effective.
 type RestartRequired struct {
-	Category RestartRequiredCategory `json:"category"` // required
-	Details  *string                 `json:"details,omitempty"`
+	Category *RestartRequiredCategory `json:"category"` // required
+	Details  *string                  `json:"details,omitempty"`
 }
 
 // Remediation specifies details on how to handle (and presumably, fix) a vulnerability.
 type Remediation struct {
-	Category        RemediationCategory `json:"category"` // required
-	Date            *DateTime           `json:"date,omitempty"`
-	Details         string              `json:"details"` // required
-	Entitlements    []string            `json:"entitlements,omitempty"`
-	GroupIDs        ProductGroupIDs     `json:"group_ids,omitempty"`
-	ProductIDs      Products            `json:"product_ids,omitempty"`
-	RestartRequired *RestartRequired    `json:"restart_required,omitempty"`
-	URL             *string             `json:"url,omitempty"`
+	Category     *RemediationCategory `json:"category"` // required
+	Date         *string              `json:"date,omitempty"`
+	Details      *string              `json:"details"` // required
+	Entitlements []*string            `json:"entitlements,omitempty"`
+	//revive:disable:var-naming until new major version w fix
+	GroupIds   *ProductGroupIDs `json:"group_ids,omitempty"`
+	ProductIds *Products        `json:"product_ids,omitempty"`
+	//revive:enable
+	RestartRequired *RestartRequired `json:"restart_required,omitempty"`
+	URL             *string          `json:"url,omitempty"`
 }
 
 // Remediations is a list of Remediation elements.
-type Remediations []Remediation
+type Remediations []*Remediation
 
 // CVSSVersion2 is the version of a CVSS2 item.
 type CVSSVersion2 string
@@ -665,8 +659,8 @@ var cvss3VectorStringPattern = patternUnmarshal(`^CVSS:3[.][01]/((AV:[NALP]|AC:[
 
 // CVSS2 holding a CVSS v2.0 value
 type CVSS2 struct {
-	Version                    CVSSVersion2                     `json:"version"`      // required
-	VectorString               CVSS2VectorString                `json:"vectorString"` // required
+	Version                    *CVSSVersion2                    `json:"version"`      // required
+	VectorString               *CVSS2VectorString               `json:"vectorString"` // required
 	AccessVector               *CVSS20AccessVector              `json:"accessVector,omitempty"`
 	AccessComplexity           *CVSS20AccessComplexity          `json:"accessComplexity,omitempty"`
 	Authentication             *CVSS20Authentication            `json:"authentication,omitempty"`
@@ -688,18 +682,18 @@ type CVSS2 struct {
 
 // CVSS3 holding a CVSS v3.x value
 type CVSS3 struct {
-	Version                       CVSSVersion3                     `json:"version"`      // required
-	VectorString                  CVSS3VectorString                `json:"vectorString"` // required
+	Version                       *CVSSVersion3                    `json:"version"`      // required
+	VectorString                  *CVSS3VectorString               `json:"vectorString"` // required
 	AttackVector                  *CVSS3AttackVector               `json:"attackVector,omitempty"`
 	AttackComplexity              *CVSS3AttackComplexity           `json:"attackComplexity,omitempty"`
 	PrivilegesRequired            *CVSS3PrivilegesRequired         `json:"privilegesRequired,omitempty"`
 	UserInteraction               *CVSS3UserInteraction            `json:"userInteraction,omitempty"`
 	Scope                         *CVSS3Scope                      `json:"scope,omitempty"`
 	ConfidentialityImpact         *CVSS3Cia                        `json:"confidentialityImpact,omitempty"`
-	IntegrityImpact               *CVSS3Cia                        `json:"integrityImpact,omitempty"`
+	IntegrityImpact               CVSS3Cia                         `json:"integrityImpact,omitempty"`
 	AvailabilityImpact            *CVSS3Cia                        `json:"availabilityImpact,omitempty"`
 	BaseScore                     *float64                         `json:"baseScore"`    // required
-	BaseSeverity                  CVSS3Severity                    `json:"baseSeverity"` // required
+	BaseSeverity                  *CVSS3Severity                   `json:"baseSeverity"` // required
 	ExploitCodeMaturity           *CVSS3ExploitCodeMaturity        `json:"exploitCodeMaturity,omitempty"`
 	RemediationLevel              *CVSS3RemediationLevel           `json:"remediationLevel,omitempty"`
 	ReportConfidence              *CVSS3Confidence                 `json:"reportConfidence,omitempty"`
@@ -723,13 +717,13 @@ type CVSS3 struct {
 // Score specifies information about (at least one) score of the vulnerability and for which
 // products the given value applies. A Score item has at least 2 properties.
 type Score struct {
-	CVSS2    *CVSS2   `json:"cvss_v2,omitempty"`
-	CVSS3    *CVSS3   `json:"cvss_v3,omitempty"`
-	Products Products `json:"products"` // required
+	CVSS2    *CVSS2    `json:"cvss_v2,omitempty"`
+	CVSS3    *CVSS3    `json:"cvss_v3,omitempty"`
+	Products *Products `json:"products"` // required
 }
 
 // Scores is a list of Score elements.
-type Scores []Score
+type Scores []*Score
 
 // ThreatCategory is the category of a threat.
 type ThreatCategory string
@@ -750,35 +744,37 @@ var csafThreatCategoryPattern = alternativesUnmarshal(
 
 // Threat contains information about a vulnerability that can change with time.
 type Threat struct {
-	Category   ThreatCategory  `json:"category"` // required
-	Date       *DateTime       `json:"date,omitempty"`
-	Details    string          `json:"details"` // required
-	GroupIDs   ProductGroupIDs `json:"group_ids,omitempty"`
-	ProductIDs Products        `json:"product_ids,omitempty"`
+	Category *ThreatCategory `json:"category"` // required
+	Date     *string         `json:"date,omitempty"`
+	Details  *string         `json:"details"` // required
+	//revive:disable:var-naming until new major version w fix
+	GroupIds   *ProductGroupIDs `json:"group_ids,omitempty"`
+	ProductIds *Products        `json:"product_ids,omitempty"`
+	//revive:enable
 }
 
 // Threats is a list of Threat elements.
-type Threats []Threat
+type Threats []*Threat
 
 // Notes is a list of Note.
-type Notes []Note
+type Notes []*Note
 
 // References is a list of Reference.
-type References []Reference
+type References []*Reference
 
 // Vulnerability contains all fields that are related to a single vulnerability in the document.
 type Vulnerability struct {
 	Acknowledgments Acknowledgments  `json:"acknowledgments,omitempty"`
 	CVE             *CVE             `json:"cve,omitempty"`
 	CWE             *CWE             `json:"cwe,omitempty"`
-	DiscoveryDate   *DateTime        `json:"discovery_date,omitempty"`
+	DiscoveryDate   *string          `json:"discovery_date,omitempty"`
 	Flags           Flags            `json:"flags,omitempty"`
 	IDs             VulnerabilityIDs `json:"ids,omitempty"` // unique ID elements
 	Involvements    Involvements     `json:"involvements,omitempty"`
 	Notes           Notes            `json:"notes,omitempty"`
 	ProductStatus   *ProductStatus   `json:"product_status,omitempty"`
 	References      References       `json:"references,omitempty"`
-	ReleaseDate     *DateTime        `json:"release_date,omitempty"`
+	ReleaseDate     *string          `json:"release_date,omitempty"`
 	Remediations    Remediations     `json:"remediations,omitempty"`
 	Scores          Scores           `json:"scores,omitempty"`
 	Threats         Threats          `json:"threats,omitempty"`
@@ -786,17 +782,20 @@ type Vulnerability struct {
 }
 
 // Vulnerabilities is a list of Vulnerability
-type Vulnerabilities []Vulnerability
+type Vulnerabilities []*Vulnerability
 
 // Advisory represents a CSAF advisory.
 type Advisory struct {
-	Document        Document        `json:"document"` // required
+	Document        *Document       `json:"document"` // required
 	ProductTree     *ProductTree    `json:"product_tree,omitempty"`
 	Vulnerabilities Vulnerabilities `json:"vulnerabilities,omitempty"`
 }
 
 // Validate validates a single Acknowledgment.
 func (a *Acknowledgment) Validate() error {
+	if a == nil {
+		return errors.New("acknowledgment is null")
+	}
 	if len(a.Names) == 0 && a.Organization == nil && a.Summary == nil && len(a.URLs) == 0 {
 		return errors.New("at least one acknowledgment field must be set")
 	}
@@ -804,8 +803,8 @@ func (a *Acknowledgment) Validate() error {
 		return errors.New("'names' is empty")
 	}
 	for i, name := range a.Names {
-		if name == "" {
-			return fmt.Errorf("%d. name is empty", i+1)
+		if name == nil || *name == "" {
+			return fmt.Errorf("%d. name is missing or empty", i+1)
 		}
 	}
 	if a.Organization != nil && *a.Organization == "" {
@@ -817,9 +816,16 @@ func (a *Acknowledgment) Validate() error {
 	if a.URLs != nil && len(a.URLs) == 0 {
 		return errors.New("'urls' is empty")
 	}
-	for i, url := range a.URLs {
-		if url == "" {
-			return fmt.Errorf("%d. URL is empty", i+1)
+	for i, uri := range a.URLs {
+		if uri == nil || *uri == "" {
+			return fmt.Errorf("%d. URL is missing or empty", i+1)
+		}
+		parsed, err := url.Parse(*uri)
+		if err != nil {
+			return fmt.Errorf("%d. URL is invalid: %w", i+1, err)
+		}
+		if !parsed.IsAbs() {
+			return fmt.Errorf("%d. URL must be an absolute URI", i+1)
 		}
 	}
 	return nil
@@ -840,16 +846,8 @@ func (as Acknowledgments) Validate() error {
 
 // Validate validates a AggregateSeverity.
 func (as *AggregateSeverity) Validate() error {
-	if as.Text == "" {
-		return errors.New("'text' is missing or empty")
-	}
-	return nil
-}
-
-// Validate validates a TLP classification.
-func (tlp *TLP) Validate() error {
-	if tlp.Label == "" {
-		return errors.New("'label' is missing or empty")
+	if as.Text == nil {
+		return errors.New("'text' is missing")
 	}
 	return nil
 }
@@ -858,14 +856,6 @@ func (tlp *TLP) Validate() error {
 func (dd *DocumentDistribution) Validate() error {
 	if dd.Text == nil && dd.TLP == nil {
 		return errors.New("needs at least properties 'text' or 'tlp'")
-	}
-	if dd.Text != nil && *dd.Text == "" {
-		return errors.New("'text' is empty")
-	}
-	if dd.TLP != nil {
-		if err := dd.TLP.Validate(); err != nil {
-			return fmt.Errorf("'tlp' is invalid: %w", err)
-		}
 	}
 	return nil
 }
@@ -885,14 +875,10 @@ func (n *Note) Validate() error {
 	switch {
 	case n == nil:
 		return errors.New("is nil")
-	case n.Category == "":
-		return errors.New("'category' is missing or empty")
-	case n.Text == "":
-		return errors.New("'text' is missing or empty")
-	case n.Audience != nil && *n.Audience == "":
-		return errors.New("'audience' is empty")
-	case n.Title != nil && *n.Title == "":
-		return errors.New("'title' is empty")
+	case n.NoteCategory == nil:
+		return errors.New("'note_category' is missing")
+	case n.Text == nil:
+		return errors.New("'text' is missing")
 	default:
 		return nil
 	}
@@ -901,16 +887,12 @@ func (n *Note) Validate() error {
 // Validate validates a DocumentPublisher.
 func (p *DocumentPublisher) Validate() error {
 	switch {
-	case p.Category == "":
-		return errors.New("'category' is missing or empty")
-	case p.Name == "":
-		return errors.New("'name' is missing or empty")
-	case p.Namespace == "":
-		return errors.New("'namespace' is missing or empty")
-	case p.ContactDetails != nil && *p.ContactDetails == "":
-		return errors.New("'contact_details' is empty")
-	case p.IssuingAuthority != nil && *p.IssuingAuthority == "":
-		return errors.New("'issuing_authority' is empty")
+	case p.Category == nil:
+		return errors.New("'document' is missing")
+	case p.Name == nil:
+		return errors.New("'name' is missing")
+	case p.Namespace == nil:
+		return errors.New("'namespace' is missing")
 	default:
 		return nil
 	}
@@ -919,10 +901,10 @@ func (p *DocumentPublisher) Validate() error {
 // Validate validates a single reference.
 func (r *Reference) Validate() error {
 	switch {
-	case r.Summary == "":
-		return errors.New("'summary' is missing or empty")
-	case r.URL == "":
-		return errors.New("'url' is missing or empty")
+	case r.Summary == nil:
+		return errors.New("summary' is missing")
+	case r.URL == nil:
+		return errors.New("'url' is missing")
 	default:
 		return nil
 	}
@@ -941,14 +923,12 @@ func (rs References) Validate() error {
 // Validate validates a single revision.
 func (r *Revision) Validate() error {
 	switch {
-	case r.Date == "":
-		return errors.New("'date' is missing or empty")
-	case r.Number == "":
-		return errors.New("'number' is missing or empty")
-	case r.Summary == "":
-		return errors.New("'summary' is missing or empty")
-	case r.LegacyVersion != nil && *r.LegacyVersion == "":
-		return errors.New("'legacy_version' is empty")
+	case r.Date == nil:
+		return errors.New("'date' is missing")
+	case r.Number == nil:
+		return errors.New("'number' is missing")
+	case r.Summary == nil:
+		return errors.New("'summary' is missing")
 	default:
 		return nil
 	}
@@ -966,17 +946,17 @@ func (rs Revisions) Validate() error {
 
 // Validate validates an Engine.
 func (e *Engine) Validate() error {
-	if e.Name == "" {
-		return errors.New("'name' is missing or empty")
-	}
-	if e.Version != nil && *e.Version == "" {
-		return errors.New("'version' is empty")
+	if e.Name == nil {
+		return errors.New("'name' is missing")
 	}
 	return nil
 }
 
 // Validate validates a Generator.
 func (g *Generator) Validate() error {
+	if g.Engine == nil {
+		return errors.New("'engine' is missing")
+	}
 	if err := g.Engine.Validate(); err != nil {
 		return fmt.Errorf("'engine' is invalid: %w", err)
 	}
@@ -986,23 +966,18 @@ func (g *Generator) Validate() error {
 // Validate validates a single Tracking.
 func (t *Tracking) Validate() error {
 	switch {
-	case t.CurrentReleaseDate == "":
-		return errors.New("'current_release_date' is missing or empty")
-	case t.ID == "":
-		return errors.New("'id' is missing or empty")
-	case t.InitialReleaseDate == "":
-		return errors.New("'initial_release_date' is missing or empty")
-	case len(t.RevisionHistory) == 0:
-		return errors.New("'revision_history' is missing or empty")
-	case t.Status == "":
-		return errors.New("'status' is missing or empty")
-	case t.Version == "":
-		return errors.New("'version' is missing or empty")
-	}
-	for i, alias := range t.Aliases {
-		if alias == "" {
-			return fmt.Errorf("%d. alias is empty", i+1)
-		}
+	case t.CurrentReleaseDate == nil:
+		return errors.New("'current_release_date' is missing")
+	case t.ID == nil:
+		return errors.New("'id' is missing")
+	case t.InitialReleaseDate == nil:
+		return errors.New("'initial_release_date' is missing")
+	case t.RevisionHistory == nil:
+		return errors.New("'revision_history' is missing")
+	case t.Status == nil:
+		return errors.New("'status' is missing")
+	case t.Version == nil:
+		return errors.New("'version' is missing")
 	}
 	if err := t.RevisionHistory.Validate(); err != nil {
 		return fmt.Errorf("'revision_history' is invalid: %w", err)
@@ -1018,15 +993,21 @@ func (t *Tracking) Validate() error {
 // Validate validates a Document.
 func (doc *Document) Validate() error {
 	switch {
-	case doc.Category == "":
-		return errors.New("'category' is missing or empty")
-	case doc.CSAFVersion == "":
-		return errors.New("'csaf_version' is missing or empty")
-	case doc.Title == "":
-		return errors.New("'title' is missing or empty")
+	case doc.Category == nil:
+		return errors.New("'category' is missing")
+	case doc.CSAFVersion == nil:
+		return errors.New("'csaf_version' is missing")
+	case doc.Publisher == nil:
+		return errors.New("'publisher' is missing")
+	case doc.Title == nil:
+		return errors.New("'title' is missing")
+	case doc.Tracking == nil:
+		return errors.New("'tracking' is missing")
 	}
-	if err := doc.Acknowledgments.Validate(); err != nil {
-		return fmt.Errorf("'acknowledgments' is invalid: %w", err)
+	if doc.Acknowledgments != nil {
+		if err := doc.Acknowledgments.Validate(); err != nil {
+			return fmt.Errorf("'acknowledgments' is invalid: %w", err)
+		}
 	}
 	if err := doc.Tracking.Validate(); err != nil {
 		return fmt.Errorf("'tracking' is invalid: %w", err)
@@ -1058,9 +1039,9 @@ func (fh *FileHash) Validate() error {
 	switch {
 	case fh == nil:
 		return errors.New("is nil")
-	case fh.Algorithm == "":
+	case fh.Algorithm == nil || *fh.Algorithm == "":
 		return errors.New("'algorithm' is missing or empty")
-	case fh.Value == "":
+	case fh.Value == nil || *fh.Value == "":
 		return errors.New("'value' is missing or empty")
 	default:
 		return nil
@@ -1070,9 +1051,11 @@ func (fh *FileHash) Validate() error {
 // Validate validates a list of file hashes.
 func (hs *Hashes) Validate() error {
 	switch {
+	case hs == nil:
+		return errors.New("hashes entry is null")
 	case len(hs.FileHashes) == 0:
 		return errors.New("'file_hashes' is missing or empty")
-	case hs.Filename == "":
+	case hs.FileName == nil || *hs.FileName == "":
 		return errors.New("'filename' is missing or empty")
 	}
 	for i, fh := range hs.FileHashes {
@@ -1088,10 +1071,10 @@ func (xgu *XGenericURI) Validate() error {
 	switch {
 	case xgu == nil:
 		return errors.New("is nil")
-	case xgu.Namespace == "":
-		return errors.New("'namespace' is missing or empty")
-	case xgu.URI == "":
-		return errors.New("'uri' is missing or empty")
+	case xgu.Namespace == nil:
+		return errors.New("'namespace' is missing")
+	case xgu.URI == nil:
+		return errors.New("'uri' is missing")
 	default:
 		return nil
 	}
@@ -1099,9 +1082,6 @@ func (xgu *XGenericURI) Validate() error {
 
 // Validate validates a list of XGenericURIs.
 func (xgus XGenericURIs) Validate() error {
-	if xgus != nil && len(xgus) == 0 {
-		return errors.New("generic URIs is empty")
-	}
 	for i, xgu := range xgus {
 		if err := xgu.Validate(); err != nil {
 			return fmt.Errorf("%d. generic uri is invalid: %w", i+1, err)
@@ -1112,39 +1092,8 @@ func (xgus XGenericURIs) Validate() error {
 
 // Validate validates a ProductIdentificationHelper.
 func (pih *ProductIdentificationHelper) Validate() error {
-	if pih.CPE == nil && pih.PURL == nil && len(pih.Hashes) == 0 &&
-		len(pih.ModelNumbers) == 0 && len(pih.SBOMURLs) == 0 &&
-		len(pih.SerialNumbers) == 0 && len(pih.SKUs) == 0 && len(pih.XGenericURIs) == 0 {
-		return errors.New("at least one product identification helper field must be set")
-	}
 	if pih.Hashes != nil && len(pih.Hashes) == 0 {
 		return errors.New("'hashes' is empty")
-	}
-	if pih.SBOMURLs != nil && len(pih.SBOMURLs) == 0 {
-		return errors.New("'sbom_urls' is empty")
-	}
-	for _, list := range []struct {
-		name   string
-		values []string
-		unique bool
-	}{
-		{"model_numbers", pih.ModelNumbers, true},
-		{"serial_numbers", pih.SerialNumbers, true},
-		{"skus", pih.SKUs, false},
-	} {
-		if list.values != nil && len(list.values) == 0 {
-			return fmt.Errorf("'%s' is empty", list.name)
-		}
-		seen := make(map[string]bool, len(list.values))
-		for i, value := range list.values {
-			if value == "" {
-				return fmt.Errorf("'%s': %d. entry is empty", list.name, i+1)
-			}
-			if list.unique && seen[value] {
-				return fmt.Errorf("'%s': %d. entry is a duplicate: %q", list.name, i+1, value)
-			}
-			seen[value] = true
-		}
 	}
 	for i, hashes := range pih.Hashes {
 		if err := hashes.Validate(); err != nil {
@@ -1162,10 +1111,10 @@ func (pih *ProductIdentificationHelper) Validate() error {
 // Validate validates a FullProductName.
 func (fpn *FullProductName) Validate() error {
 	switch {
-	case fpn.Name == "":
-		return errors.New("'name' is missing or empty")
-	case fpn.ProductID == "":
-		return errors.New("'product_id' is missing or empty")
+	case fpn.Name == nil:
+		return errors.New("'name' is missing")
+	case fpn.ProductID == nil:
+		return errors.New("'product_id' is missing")
 	}
 	if fpn.ProductIdentificationHelper != nil {
 		if err := fpn.ProductIdentificationHelper.Validate(); err != nil {
@@ -1175,7 +1124,7 @@ func (fpn *FullProductName) Validate() error {
 	return nil
 }
 
-// Validate validates a list of FullProductName elements.
+// Validate validates a list of Relationship elements.
 func (fpns FullProductNames) Validate() error {
 	for i, f := range fpns {
 		if err := f.Validate(); err != nil {
@@ -1188,16 +1137,10 @@ func (fpns FullProductNames) Validate() error {
 // Validate validates a single Branch.
 func (b *Branch) Validate() error {
 	switch {
-	case b.Category == "":
-		return errors.New("'category' is missing or empty")
-	case b.Name == "":
-		return errors.New("'name' is missing or empty")
-	case b.Branches == nil && b.Product == nil:
-		return errors.New("'branches' or 'product' is required")
-	case b.Branches != nil && b.Product != nil:
-		return errors.New("'branches' and 'product' must not both be set")
-	case b.Branches != nil && len(b.Branches) == 0:
-		return errors.New("'branches' is empty")
+	case b.Category == nil:
+		return errors.New("'category' is missing")
+	case b.Name == nil:
+		return errors.New("'name' is missing")
 	}
 	if b.Product != nil {
 		if err := b.Product.Validate(); err != nil {
@@ -1210,15 +1153,17 @@ func (b *Branch) Validate() error {
 // Validate validates a single Relationship.
 func (r *Relationship) Validate() error {
 	switch {
-	case r.Category == "":
-		return errors.New("'category' is missing or empty")
-	case r.ProductReference == "":
-		return errors.New("'product_reference' is missing or empty")
-	case r.RelatesToProductReference == "":
-		return errors.New("'relates_to_product_reference' is missing or empty")
+	case r.Category == nil:
+		return errors.New("'category' is missing")
+	case r.ProductReference == nil:
+		return errors.New("'product_reference' is missing")
+	case r.RelatesToProductReference == nil:
+		return errors.New("'relates_to_product_reference' is missing")
 	}
-	if err := r.FullProductName.Validate(); err != nil {
-		return fmt.Errorf("'full_product_name' is invalid: %w", err)
+	if r.FullProductName != nil {
+		if err := r.FullProductName.Validate(); err != nil {
+			return fmt.Errorf("'product' is invalid: %w", err)
+		}
 	}
 	return nil
 }
@@ -1243,24 +1188,6 @@ func (rs Relationships) Validate() error {
 	return nil
 }
 
-// Validate validates a list of product IDs.
-func (ps Products) Validate() error {
-	if ps != nil && len(ps) == 0 {
-		return errors.New("product ID list is empty")
-	}
-	seen := make(map[ProductID]bool, len(ps))
-	for i, id := range ps {
-		if id == "" {
-			return fmt.Errorf("%d. product ID is empty", i+1)
-		}
-		if seen[id] {
-			return fmt.Errorf("%d. product ID is a duplicate: %q", i+1, id)
-		}
-		seen[id] = true
-	}
-	return nil
-}
-
 // Validate validates a list of product group IDs.
 func (ids ProductGroupIDs) Validate() error {
 	if ids != nil && len(ids) == 0 {
@@ -1268,33 +1195,49 @@ func (ids ProductGroupIDs) Validate() error {
 	}
 	seen := make(map[ProductGroupID]bool, len(ids))
 	for i, id := range ids {
-		if id == "" {
-			return fmt.Errorf("%d. product group ID is empty", i+1)
+		if id == nil || *id == "" {
+			return fmt.Errorf("%d. product group ID is missing or empty", i+1)
 		}
-		if seen[id] {
-			return fmt.Errorf("%d. product group ID is a duplicate: %q", i+1, id)
+		if seen[*id] {
+			return fmt.Errorf("%d. product group ID is a duplicate: %q", i+1, *id)
 		}
-		seen[id] = true
+		seen[*id] = true
 	}
 	return nil
 }
 
 // Validate validates a single ProductGroup.
 func (pg *ProductGroup) Validate() error {
-	if pg.GroupID == "" {
+	if pg == nil {
+		return errors.New("product group is null")
+	}
+	if pg.GroupID == nil || *pg.GroupID == "" {
 		return errors.New("'group_id' is missing or empty")
 	}
-	if len(pg.ProductIDs) < 2 {
+	if pg.Summary != nil && *pg.Summary == "" {
+		return errors.New("'summary' is empty")
+	}
+	if pg.ProductIDs == nil || len(*pg.ProductIDs) < 2 {
 		return errors.New("'product_ids' must contain at least two unique elements")
 	}
-	if err := pg.ProductIDs.Validate(); err != nil {
-		return fmt.Errorf("'product_ids' is invalid: %w", err)
+	seen := make(map[ProductID]bool, len(*pg.ProductIDs))
+	for i, id := range *pg.ProductIDs {
+		if id == nil || *id == "" {
+			return fmt.Errorf("%d. product ID is missing or empty", i+1)
+		}
+		if seen[*id] {
+			return fmt.Errorf("%d. product ID is a duplicate: %q", i+1, *id)
+		}
+		seen[*id] = true
 	}
 	return nil
 }
 
 // Validate validates a list of ProductGroup elements.
 func (pgs ProductGroups) Validate() error {
+	if pgs != nil && len(pgs) == 0 {
+		return errors.New("product_groups is empty")
+	}
 	for i, pg := range pgs {
 		if err := pg.Validate(); err != nil {
 			return fmt.Errorf("%d. product group is invalid: %w", i+1, err)
@@ -1305,43 +1248,42 @@ func (pgs ProductGroups) Validate() error {
 
 // Validate validates a ProductTree.
 func (pt *ProductTree) Validate() error {
-	if len(pt.Branches) == 0 && len(pt.FullProductNames) == 0 && len(pt.ProductGroups) == 0 && len(pt.Relationships) == 0 {
-		return errors.New("at least one product tree field must be set")
-	}
 	if err := pt.Branches.Validate(); err != nil {
 		return fmt.Errorf("'branches' is invalid: %w", err)
 	}
-	if err := pt.FullProductNames.Validate(); err != nil {
-		return fmt.Errorf("'full_product_names is invalid: %w", err)
+	if pt.FullProductNames != nil {
+		if err := pt.FullProductNames.Validate(); err != nil {
+			return fmt.Errorf("'full_product_names is invalid: %w", err)
+		}
 	}
-	if err := pt.Relationships.Validate(); err != nil {
-		return fmt.Errorf("'relationships' is invalid: %w", err)
+	if pt.RelationShips != nil {
+		if err := pt.RelationShips.Validate(); err != nil {
+			return fmt.Errorf("'relationships' is invalid: %w", err)
+		}
 	}
-	if err := pt.ProductGroups.Validate(); err != nil {
-		return fmt.Errorf("'product_groups' is invalid: %w", err)
+	if pt.ProductGroups != nil {
+		if err := pt.ProductGroups.Validate(); err != nil {
+			return fmt.Errorf("'product_groups' is invalid: %w", err)
+		}
 	}
 	return nil
 }
 
 // Validate validates a single Flag.
 func (f *Flag) Validate() error {
-	if f.Label == "" {
-		return errors.New("'label' is missing or empty")
+	if f.Label == nil {
+		return errors.New("'label' is missing")
 	}
-	if err := f.ProductIDs.Validate(); err != nil {
-		return fmt.Errorf("'product_ids' is invalid: %w", err)
-	}
-	if err := f.GroupIDs.Validate(); err != nil {
-		return fmt.Errorf("'group_ids' is invalid: %w", err)
+	if f.GroupIDs != nil {
+		if err := f.GroupIDs.Validate(); err != nil {
+			return fmt.Errorf("'group_ids' is invalid: %w", err)
+		}
 	}
 	return nil
 }
 
 // Validate validates a list of Flag elements.
 func (fs Flags) Validate() error {
-	if fs != nil && len(fs) == 0 {
-		return errors.New("list is empty")
-	}
 	for i, f := range fs {
 		if err := f.Validate(); err != nil {
 			return fmt.Errorf("%d. flag is invalid: %w", i+1, err)
@@ -1353,10 +1295,10 @@ func (fs Flags) Validate() error {
 // Validate validates a CWE.
 func (cwe *CWE) Validate() error {
 	switch {
-	case cwe.ID == "":
-		return errors.New("'id' is missing or empty")
-	case cwe.Name == "":
-		return errors.New("'name' is missing or empty")
+	case cwe.ID == nil:
+		return errors.New("'id' is missing")
+	case cwe.Name == nil:
+		return errors.New("'name' is missing")
 	}
 	return nil
 }
@@ -1364,19 +1306,16 @@ func (cwe *CWE) Validate() error {
 // Validate validates a single VulnerabilityID.
 func (id *VulnerabilityID) Validate() error {
 	switch {
-	case id.SystemName == "":
-		return errors.New("'system_name' is missing or empty")
-	case id.Text == "":
-		return errors.New("'text' is missing or empty")
+	case id.SystemName == nil:
+		return errors.New("'system_name' is missing")
+	case id.Text == nil:
+		return errors.New("'text' is missing")
 	}
 	return nil
 }
 
 // Validate validates a list of VulnerabilityID elements.
 func (ids VulnerabilityIDs) Validate() error {
-	if ids != nil && len(ids) == 0 {
-		return errors.New("list is empty")
-	}
 	for i, id := range ids {
 		if err := id.Validate(); err != nil {
 			return fmt.Errorf("%d. vulnerability id is invalid: %w", i+1, err)
@@ -1388,21 +1327,16 @@ func (ids VulnerabilityIDs) Validate() error {
 // Validate validates a single Involvement.
 func (iv *Involvement) Validate() error {
 	switch {
-	case iv.Party == "":
-		return errors.New("'party' is missing or empty")
-	case iv.Status == "":
-		return errors.New("'status' is missing or empty")
-	case iv.Summary != nil && *iv.Summary == "":
-		return errors.New("'summary' is empty")
+	case iv.Party == nil:
+		return errors.New("'party' is missing")
+	case iv.Status == nil:
+		return errors.New("'status' is missing")
 	}
 	return nil
 }
 
 // Validate validates a list of Involvement elements.
 func (ivs Involvements) Validate() error {
-	if ivs != nil && len(ivs) == 0 {
-		return errors.New("list is empty")
-	}
 	for i, iv := range ivs {
 		if err := iv.Validate(); err != nil {
 			return fmt.Errorf("%d. involvement is invalid: %w", i+1, err)
@@ -1413,11 +1347,8 @@ func (ivs Involvements) Validate() error {
 
 // Validate validates a RestartRequired.
 func (rr *RestartRequired) Validate() error {
-	if rr.Category == "" {
-		return errors.New("'category' is missing or empty")
-	}
-	if rr.Details != nil && *rr.Details == "" {
-		return errors.New("'details' is empty")
+	if rr.Category == nil {
+		return errors.New("'category' is missing")
 	}
 	return nil
 }
@@ -1425,10 +1356,10 @@ func (rr *RestartRequired) Validate() error {
 // Validate validates a CVSS2
 func (c *CVSS2) Validate() error {
 	switch {
-	case c.Version == "":
-		return errors.New("'version' is missing or empty")
-	case c.VectorString == "":
-		return errors.New("'vectorString' is missing or empty")
+	case c.Version == nil:
+		return errors.New("'version' is missing")
+	case c.VectorString == nil:
+		return errors.New("'vectorString' is missing")
 	case c.BaseScore == nil:
 		return errors.New("'baseScore' is missing")
 	}
@@ -1438,28 +1369,22 @@ func (c *CVSS2) Validate() error {
 // Validate validates a CVSS3
 func (c *CVSS3) Validate() error {
 	switch {
-	case c.Version == "":
-		return errors.New("'version' is missing or empty")
-	case c.VectorString == "":
-		return errors.New("'vectorString' is missing or empty")
+	case c.Version == nil:
+		return errors.New("'version' is missing")
+	case c.VectorString == nil:
+		return errors.New("'vectorString' is missing")
 	case c.BaseScore == nil:
 		return errors.New("'baseScore' is missing")
-	case c.BaseSeverity == "":
-		return errors.New("'baseSeverity' is missing or empty")
+	case c.BaseSeverity == nil:
+		return errors.New("'baseSeverity' is missing")
 	}
 	return nil
 }
 
 // Validate validates a single Score.
 func (s *Score) Validate() error {
-	if len(s.Products) == 0 {
-		return errors.New("'products' is missing or empty")
-	}
-	if err := s.Products.Validate(); err != nil {
-		return fmt.Errorf("'products' is invalid: %w", err)
-	}
-	if s.CVSS2 == nil && s.CVSS3 == nil {
-		return errors.New("at least one of 'cvss_v2' or 'cvss_v3' must be set")
+	if s.Products == nil {
+		return errors.New("'products' is missing")
 	}
 	if s.CVSS2 != nil {
 		if err := s.CVSS2.Validate(); err != nil {
@@ -1476,9 +1401,6 @@ func (s *Score) Validate() error {
 
 // Validate validates a list of Score elements.
 func (ss Scores) Validate() error {
-	if ss != nil && len(ss) == 0 {
-		return errors.New("list is empty")
-	}
 	for i, s := range ss {
 		if err := s.Validate(); err != nil {
 			return fmt.Errorf("%d. score is invalid: %w", i+1, err)
@@ -1487,59 +1409,22 @@ func (ss Scores) Validate() error {
 	return nil
 }
 
-// Validate validates the product status lists.
-func (ps *ProductStatus) Validate() error {
-	populated := false
-	for _, list := range []struct {
-		name     string
-		products Products
-	}{
-		{"first_affected", ps.FirstAffected},
-		{"first_fixed", ps.FirstFixed},
-		{"fixed", ps.Fixed},
-		{"known_affected", ps.KnownAffected},
-		{"known_not_affected", ps.KnownNotAffected},
-		{"last_affected", ps.LastAffected},
-		{"recommended", ps.Recommended},
-		{"under_investigation", ps.UnderInvestigation},
-	} {
-		if err := list.products.Validate(); err != nil {
-			return fmt.Errorf("'%s' is invalid: %w", list.name, err)
-		}
-		populated = populated || len(list.products) > 0
-	}
-	if !populated {
-		return errors.New("at least one product status field must be set")
-	}
-	return nil
-}
-
 // Validate validates a single Remediation.
 func (r *Remediation) Validate() error {
 	switch {
-	case r.Category == "":
-		return errors.New("'category' is missing or empty")
-	case r.Details == "":
-		return errors.New("'details' is missing or empty")
-	case r.URL != nil && *r.URL == "":
-		return errors.New("'url' is empty")
-	case r.Entitlements != nil && len(r.Entitlements) == 0:
-		return errors.New("'entitlements' is empty")
-	}
-	for i, entitlement := range r.Entitlements {
-		if entitlement == "" {
-			return fmt.Errorf("%d. entitlement is empty", i+1)
-		}
-	}
-	if err := r.ProductIDs.Validate(); err != nil {
-		return fmt.Errorf("'product_ids' is invalid: %w", err)
-	}
-	if err := r.GroupIDs.Validate(); err != nil {
-		return fmt.Errorf("'group_ids' is invalid: %w", err)
+	case r.Category == nil:
+		return errors.New("'category' is missing")
+	case r.Details == nil:
+		return errors.New("'details' is missing")
 	}
 	if r.RestartRequired != nil {
 		if err := r.RestartRequired.Validate(); err != nil {
 			return fmt.Errorf("'restart_required' is invalid: %w", err)
+		}
+	}
+	if r.GroupIds != nil {
+		if err := r.GroupIds.Validate(); err != nil {
+			return fmt.Errorf("'group_ids' is invalid: %w", err)
 		}
 	}
 	return nil
@@ -1547,9 +1432,6 @@ func (r *Remediation) Validate() error {
 
 // Validate validates a list of Remediation elements.
 func (rms Remediations) Validate() error {
-	if rms != nil && len(rms) == 0 {
-		return errors.New("list is empty")
-	}
 	for i, r := range rms {
 		if err := r.Validate(); err != nil {
 			return fmt.Errorf("%d. remediation is invalid: %w", i+1, err)
@@ -1561,25 +1443,21 @@ func (rms Remediations) Validate() error {
 // Validate validates a single Threat.
 func (t *Threat) Validate() error {
 	switch {
-	case t.Category == "":
-		return errors.New("'category' is missing or empty")
-	case t.Details == "":
-		return errors.New("'details' is missing or empty")
+	case t.Category == nil:
+		return errors.New("'category' is missing")
+	case t.Details == nil:
+		return errors.New("'details' is missing")
 	}
-	if err := t.ProductIDs.Validate(); err != nil {
-		return fmt.Errorf("'product_ids' is invalid: %w", err)
-	}
-	if err := t.GroupIDs.Validate(); err != nil {
-		return fmt.Errorf("'group_ids' is invalid: %w", err)
+	if t.GroupIds != nil {
+		if err := t.GroupIds.Validate(); err != nil {
+			return fmt.Errorf("'group_ids' is invalid: %w", err)
+		}
 	}
 	return nil
 }
 
 // Validate validates a list of Threat elements.
 func (ts Threats) Validate() error {
-	if ts != nil && len(ts) == 0 {
-		return errors.New("list is empty")
-	}
 	for i, t := range ts {
 		if err := t.Validate(); err != nil {
 			return fmt.Errorf("%d. threat is invalid: %w", i+1, err)
@@ -1590,16 +1468,6 @@ func (ts Threats) Validate() error {
 
 // Validate validates a single Vulnerability.
 func (v *Vulnerability) Validate() error {
-	if len(v.Acknowledgments) == 0 && v.CVE == nil && v.CWE == nil &&
-		v.DiscoveryDate == nil && len(v.Flags) == 0 && len(v.IDs) == 0 &&
-		len(v.Involvements) == 0 && len(v.Notes) == 0 && v.ProductStatus == nil &&
-		len(v.References) == 0 && v.ReleaseDate == nil && len(v.Remediations) == 0 &&
-		len(v.Scores) == 0 && len(v.Threats) == 0 && v.Title == nil {
-		return errors.New("at least one vulnerability field must be set")
-	}
-	if v.Title != nil && *v.Title == "" {
-		return errors.New("'title' is empty")
-	}
 	if err := v.Acknowledgments.Validate(); err != nil {
 		return fmt.Errorf("'acknowledgments' is invalid: %w", err)
 	}
@@ -1620,11 +1488,6 @@ func (v *Vulnerability) Validate() error {
 	if err := v.Notes.Validate(); err != nil {
 		return fmt.Errorf("'notes' is invalid: %w", err)
 	}
-	if v.ProductStatus != nil {
-		if err := v.ProductStatus.Validate(); err != nil {
-			return fmt.Errorf("'product_status' is invalid: %w", err)
-		}
-	}
 	if err := v.References.Validate(); err != nil {
 		return fmt.Errorf("'references' is invalid: %w", err)
 	}
@@ -1642,9 +1505,6 @@ func (v *Vulnerability) Validate() error {
 
 // Validate validates a list of Vulnerability elements.
 func (vs Vulnerabilities) Validate() error {
-	if vs != nil && len(vs) == 0 {
-		return errors.New("list is empty")
-	}
 	for i, v := range vs {
 		if err := v.Validate(); err != nil {
 			return fmt.Errorf("%d. vulnerability is invalid: %w", i+1, err)
@@ -1656,6 +1516,9 @@ func (vs Vulnerabilities) Validate() error {
 // Validate checks if the advisory is valid.
 // Returns an error if the validation fails otherwise nil.
 func (adv *Advisory) Validate() error {
+	if adv.Document == nil {
+		return errors.New("'document' is missing")
+	}
 	if err := adv.Document.Validate(); err != nil {
 		return fmt.Errorf("'document' is invalid: %w", err)
 	}
@@ -1705,15 +1568,6 @@ func SaveAdvisory(adv *Advisory, fname string) error {
 	err = enc.Encode(adv)
 	if e := w.Close(); err != nil {
 		err = e
-	}
-	return err
-}
-
-// UnmarshalText implements the encoding.TextUnmarshaller interface.
-func (label *DocumentTLPLabel) UnmarshalText(data []byte) error {
-	s, err := documentTLPLabelPattern(data)
-	if err == nil {
-		*label = DocumentTLPLabel(s)
 	}
 	return err
 }
