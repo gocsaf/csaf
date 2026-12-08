@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"time"
@@ -72,8 +73,12 @@ func writeStrings(header string, messages []string) {
 
 // create sends an request to create the initial files and directories
 // on the server. It prints the response messages.
-func (p *processor) create() error {
-	req, err := http.NewRequest(http.MethodGet, p.cfg.URL+"/api/create", nil)
+func (p *processor) create(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		p.cfg.URL+"/api/create",
+		nil)
 	if err != nil {
 		return err
 	}
@@ -183,7 +188,7 @@ func (p *processor) createMetadata() ([]byte, error) {
 
 // process attemps to upload files to the server via tar stream.
 // It prints the response messages.
-func (p *processor) process(files []string) error {
+func (p *processor) process(ctx context.Context, files []string) error {
 	pr, pw := io.Pipe()
 	metadata, err := p.createMetadata()
 	if err != nil {
@@ -288,7 +293,11 @@ func (p *processor) process(files []string) error {
 		}
 	}()
 
-	req, err := http.NewRequest("POST", p.cfg.URL+"/api/bulk_upload", pr)
+	req, err := http.NewRequestWithContext(
+		ctx,
+		"POST",
+		p.cfg.URL+"/api/bulk_upload",
+		pr)
 	if err != nil {
 		return errors.Join(fmt.Errorf("failed to create request %w", err), <-pipeErr)
 	}
@@ -381,8 +390,13 @@ func (p *processor) signExternally(data []byte) (string, error) {
 
 func (p *processor) run(args []string) error {
 
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
+	defer stop()
+
 	if p.cfg.Action == "create" {
-		if err := p.create(); err != nil {
+		if err := p.create(ctx); err != nil {
 			return err
 		}
 	}
@@ -391,8 +405,8 @@ func (p *processor) run(args []string) error {
 		log.Println("No CSAF files given.")
 	}
 
-	if err := p.process(args); err != nil {
-		log.Print("process returned err")
+	if err := p.process(ctx, args); err != nil {
+		log.Println("process returned err")
 		return err
 	}
 
