@@ -252,15 +252,14 @@ func (p *processor) process(ctx context.Context, files []string) error {
 	defer close(done)
 
 	go func() {
+		defer close(pipeErr)
 		var (
 			gzipWriter = gzip.NewWriter(pw)
 			tarWriter  = tar.NewWriter(gzipWriter)
 		)
-		defer func() {
-			pw.CloseWithError(errors.Join(
-				gzipWriter.Close(),
-				tarWriter.Close()))
-		}()
+		defer pw.CloseWithError(errors.Join(
+			tarWriter.Close(),
+			gzipWriter.Close()))
 
 		if err := tarWriter.WriteHeader(header); err != nil {
 			pipeErr <- fmt.Errorf(
