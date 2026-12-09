@@ -348,6 +348,7 @@ func (p *processor) process(ctx context.Context, files []string) error {
 	}() // Go routine to fill out going reader.
 
 	go func() {
+		defer close(walkErr)
 		walkErr <- walkFiles(ctx, done, jsons, files)
 	}()
 
@@ -357,7 +358,10 @@ func (p *processor) process(ctx context.Context, files []string) error {
 		p.cfg.URL+"/api/bulk_upload",
 		pr)
 	if err != nil {
-		return errors.Join(fmt.Errorf("failed to create request %w", err), <-pipeErr)
+		return errors.Join(
+			fmt.Errorf("failed to create request %w", err),
+			<-pipeErr,
+			<-walkErr)
 	}
 
 	req.Header.Set("X-CSAF-PROVIDER-AUTH", p.cfg.cachedAuth)
@@ -367,7 +371,8 @@ func (p *processor) process(ctx context.Context, files []string) error {
 	if err != nil {
 		return errors.Join(
 			fmt.Errorf("failed to send request %w", err),
-			<-pipeErr)
+			<-pipeErr,
+			<-walkErr)
 	}
 	defer resp.Body.Close()
 
