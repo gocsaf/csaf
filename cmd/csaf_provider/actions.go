@@ -72,15 +72,50 @@ func (c *controller) loadCSAF(r *http.Request) (string, []byte, error) {
 	return util.CleanFileName(handler.Filename), buf.Bytes(), nil
 }
 
+type signaturePassphrase interface {
+	signature() string
+	passphrase() string
+}
+
+type requestSignaturePassphrase struct{ *http.Request }
+
+func (rsp requestSignaturePassphrase) signature() string {
+	return rsp.FormValue("signature")
+}
+
+func (rsp requestSignaturePassphrase) passphrase() string {
+	return rsp.FormValue("passphrase")
+}
+
+type plainSignaturePassphrase struct {
+	sign string
+	pass string
+}
+
+func (psp plainSignaturePassphrase) signature() string {
+	return psp.sign
+}
+
+func (psp plainSignaturePassphrase) passphrase() string {
+	return psp.pass
+}
+
 func (c *controller) handleSignature(
-	_ *http.Request,
+	sp signaturePassphrase,
 	data []byte,
-	sigText string,
-	passwd string,
 ) (string, *crypto.Key, error) {
 
-	// Was the signature given via request?
-	if c.cfg.UploadSignature {
+	var (
+		sigText = sp.signature()
+		passwd  = sp.passphrase()
+	)
+
+	if c.cfg.UploadSignature && sigText == "" {
+		return "", nil, errors.New("missing signature in request")
+	}
+
+	// Was the signature given?
+	if sigText != "" {
 		pgpSig, err := crypto.NewPGPSignatureFromArmored(sigText)
 		if err != nil {
 			return "", nil, err
@@ -291,12 +326,7 @@ func (c *controller) upload(r *http.Request) (any, error) {
 		}
 	}
 
-	sigText := r.FormValue("signature")
-	if sigText == "" {
-		return nil, errors.New("missing signature in request")
-	}
-	passwd := r.FormValue("passphrase")
-	armored, key, err := c.handleSignature(r, data, sigText, passwd)
+	armored, key, err := c.handleSignature(requestSignaturePassphrase{r}, data)
 	if err != nil {
 		return nil, err
 	}
@@ -601,7 +631,10 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 				return err
 			}
 
-			armored, key, err := c.handleSignature(r, data, string(signature), passphrase)
+			armored, key, err := c.handleSignature(plainSignaturePassphrase{
+				sign: string(signature),
+				pass: passphrase,
+			}, data)
 			if err != nil {
 				return err
 			}
