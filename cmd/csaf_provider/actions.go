@@ -35,15 +35,17 @@ import (
 
 const dateFormat = time.RFC3339
 
-type FileResult struct {
-	Name        string   `json:"name"`
-	ReleaseDate string   `json:"release_date"`
-	Warnings    []string `json:"warnings"`
-}
-type Result struct {
-	FileResults []FileResult `json:"file_results"`
-	Error       []string     `json:"-"`
-}
+type (
+	FileResult struct {
+		Name        string   `json:"name"`
+		ReleaseDate string   `json:"release_date"`
+		Warnings    []string `json:"warnings"`
+	}
+	Result struct {
+		FileResults []FileResult `json:"file_results"`
+		Error       []string     `json:"-"`
+	}
+)
 
 // loadCSAF loads the csaf file from the request, calls the "UploadLimter" function to
 // set the upload limit size of the file and the refines
@@ -342,18 +344,20 @@ func (c *controller) upload(r *http.Request) (any, error) {
 		feed := filepath.Join(folder, feedName)
 		rolie, err := c.getROLIE(t, feedName, feed)
 		if err != nil {
-			return err
+			return fmt.Errorf("getting ROLIE failed: %w", err)
 		}
 		if err := c.extendROLIE(rolie, newCSAF, t, ex); err != nil {
-			return err
+			return fmt.Errorf("extending ROLIE failed: %w", err)
 		}
-		c.finalizeROLIE(rolie, feed)
+		if err := c.finalizeROLIE(rolie, feed); err != nil {
+			return fmt.Errorf("finalizing ROLIE failed: %w", err)
+		}
 
 		// if we have found dynamic categories merge them into
 		// the existing once.
 		if len(dynamicCategories) > 0 {
 			if err := c.mergeCategories(folder, t, dynamicCategories); err != nil {
-				return err
+				return fmt.Errorf("merging categories failed: %w", err)
 			}
 		}
 
@@ -361,13 +365,13 @@ func (c *controller) upload(r *http.Request) (any, error) {
 
 		subDir, err := c.createYearlySubfolder(folder, year)
 		if err != nil {
-			return err
+			return fmt.Errorf("creating sub folder failed: %w", err)
 		}
 
 		fname := filepath.Join(subDir, newCSAF)
 
 		if err := writeHashedFile(fname, newCSAF, data, armored); err != nil {
-			return err
+			return fmt.Errorf("writing hashed file failed: %w", err)
 		}
 
 		// Only write index.txt and changes.csv if configured.
@@ -377,7 +381,7 @@ func (c *controller) upload(r *http.Request) (any, error) {
 				Summary:  *ex,
 			}}
 			if err := updateIndices(folder, summaries); err != nil {
-				return err
+				return fmt.Errorf("updating indices failed: %w", err)
 			}
 		}
 
