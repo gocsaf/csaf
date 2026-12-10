@@ -74,12 +74,17 @@ func (c *controller) loadCSAF(r *http.Request) (string, []byte, error) {
 	return util.CleanFileName(handler.Filename), buf.Bytes(), nil
 }
 
-type signaturePassphrase interface {
-	signature() string
-	passphrase() string
-}
-
-type requestSignaturePassphrase struct{ *http.Request }
+type (
+	signaturePassphrase interface {
+		signature() string
+		passphrase() string
+	}
+	requestSignaturePassphrase struct{ *http.Request }
+	plainSignaturePassphrase   struct {
+		sign string
+		pass string
+	}
+)
 
 func (rsp requestSignaturePassphrase) signature() string {
 	return rsp.FormValue("signature")
@@ -87,11 +92,6 @@ func (rsp requestSignaturePassphrase) signature() string {
 
 func (rsp requestSignaturePassphrase) passphrase() string {
 	return rsp.FormValue("passphrase")
-}
-
-type plainSignaturePassphrase struct {
-	sign string
-	pass string
 }
 
 func (psp plainSignaturePassphrase) signature() string {
