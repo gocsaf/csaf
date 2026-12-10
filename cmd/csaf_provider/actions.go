@@ -349,7 +349,7 @@ func (c *controller) upload(r *http.Request) (any, error) {
 		if err := c.extendROLIE(rolie, newCSAF, t, ex); err != nil {
 			return fmt.Errorf("extending ROLIE failed: %w", err)
 		}
-		if err := c.finalizeROLIE(rolie, feed); err != nil {
+		if err := finalizeROLIE(rolie, feed); err != nil {
 			return fmt.Errorf("finalizing ROLIE failed: %w", err)
 		}
 
@@ -695,7 +695,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 			index++
 		}
 
-		err = c.finalizeROLIE(rolie, feed)
+		err = finalizeROLIE(rolie, feed)
 		if err != nil {
 			return err
 		}

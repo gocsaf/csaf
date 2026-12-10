@@ -156,7 +156,7 @@ func (c *controller) extendROLIE(
 }
 
 // finalizeROLIE sorts the entries of a rolie feed and saves it into a file
-func (c *controller) finalizeROLIE(rolie *csaf.ROLIEFeed, feed string) error {
+func finalizeROLIE(rolie *csaf.ROLIEFeed, feed string) error {
 	rolie.Feed.Updated = csaf.TimeStamp(time.Now().UTC())
 
 	// Sort by descending updated order.
