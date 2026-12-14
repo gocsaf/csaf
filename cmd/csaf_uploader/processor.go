@@ -257,9 +257,12 @@ func (p *processor) process(ctx context.Context, files []string) error {
 			gzipWriter = gzip.NewWriter(pw)
 			tarWriter  = tar.NewWriter(gzipWriter)
 		)
-		defer pw.CloseWithError(errors.Join(
-			tarWriter.Close(),
-			gzipWriter.Close()))
+		defer func() {
+			fmt.Fprintln(os.Stderr, "closing request data.")
+			pw.CloseWithError(errors.Join(
+				tarWriter.Close(),
+				gzipWriter.Close()))
+		}()
 
 		if err := tarWriter.WriteHeader(header); err != nil {
 			pipeErr <- fmt.Errorf(
@@ -273,6 +276,8 @@ func (p *processor) process(ctx context.Context, files []string) error {
 				"failed to write metadata to tar writer %w", err)
 			return
 		}
+
+		fmt.Fprintln(os.Stderr, "writing metadata done.")
 
 		for {
 			select {
