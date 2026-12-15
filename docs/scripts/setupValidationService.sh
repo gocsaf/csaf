@@ -26,6 +26,7 @@ sudo npm install pm2 -g
 pushd ~
 git clone https://github.com/secvisogram/csaf-validator-service.git
 cd csaf-validator-service
+git checkout v3.0.7
 npm ci
 pm2 start npm -- run dev
 popd
