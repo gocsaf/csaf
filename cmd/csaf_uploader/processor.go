@@ -265,9 +265,8 @@ func (p *processor) streamFiles(
 			"failed to write metadata header to tar writer %w", err)
 		return
 	}
-	metadataReader := bytes.NewReader(metadata)
 
-	if _, err := io.Copy(tarWriter, metadataReader); err != nil {
+	if _, err := tarWriter.Write(metadata); err != nil {
 		pipeErr <- fmt.Errorf(
 			"failed to write metadata to tar writer %w", err)
 		return
@@ -317,7 +316,7 @@ func (p *processor) streamFiles(
 				return
 			}
 
-			if _, err := io.Copy(tarWriter, bytes.NewReader(fileContent)); err != nil {
+			if _, err := tarWriter.Write(fileContent); err != nil {
 				pipeErr <- fmt.Errorf("failed to write file to tar writer %w", err)
 				return
 			}
