@@ -115,7 +115,11 @@ func (p *processor) create(ctx context.Context) error {
 }
 
 // checkFile runs validations if enabled in the config file
-func (p *processor) checkFile(filename string, data []byte) error {
+func (p *processor) checkFile(
+	eval *util.PathEval,
+	filename string,
+	data []byte,
+) error {
 	if p.cfg.NoSchemaCheck {
 		return nil
 	}
@@ -132,7 +136,6 @@ func (p *processor) checkFile(filename string, data []byte) error {
 		return errors.New("local schema check failed")
 	}
 
-	eval := util.NewPathEval()
 	if err := util.IDMatchesFilename(eval, doc, filepath.Base(filename)); err != nil {
 		return err
 	}
@@ -270,6 +273,8 @@ func (p *processor) streamFiles(
 		return
 	}
 
+	eval := util.NewPathEval()
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -290,7 +295,7 @@ func (p *processor) streamFiles(
 				return
 			}
 
-			if err = p.checkFile(pde.path, fileContent); err != nil {
+			if err = p.checkFile(eval, pde.path, fileContent); err != nil {
 				pipeErr <- fmt.Errorf("failed to check file %w", err)
 				return
 			}
