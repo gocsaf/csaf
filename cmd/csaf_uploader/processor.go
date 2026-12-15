@@ -116,27 +116,27 @@ func (p *processor) create(ctx context.Context) error {
 
 // checkFile runs validations if enabled in the config file
 func (p *processor) checkFile(filename string, data []byte) error {
-	var err error
-	if !p.cfg.NoSchemaCheck {
-		var doc any
-		if err := misc.StrictJSONParse(bytes.NewReader(data), &doc); err != nil {
-			return err
-		}
-		errs, err := csaf.ValidateCSAF(doc)
-		if err != nil {
-			return err
-		}
-		if len(errs) > 0 {
-			writeStrings("Errors:", errs)
-			return errors.New("local schema check failed")
-		}
-
-		eval := util.NewPathEval()
-		if err := util.IDMatchesFilename(eval, doc, filepath.Base(filename)); err != nil {
-			return err
-		}
+	if p.cfg.NoSchemaCheck {
+		return nil
 	}
-	return err
+	var doc any
+	if err := misc.StrictJSONParse(bytes.NewReader(data), &doc); err != nil {
+		return err
+	}
+	errs, err := csaf.ValidateCSAF(doc)
+	if err != nil {
+		return err
+	}
+	if len(errs) > 0 {
+		writeStrings("Errors:", errs)
+		return errors.New("local schema check failed")
+	}
+
+	eval := util.NewPathEval()
+	if err := util.IDMatchesFilename(eval, doc, filepath.Base(filename)); err != nil {
+		return err
+	}
+	return nil
 }
 
 // createSignature creates a signature if keyring or SigningTool are added in the config
@@ -229,6 +229,120 @@ func walkFiles(
 	return nil
 }
 
+type streamWriter interface {
+	io.WriteCloser
+	CloseWithError(error) error
+}
+
+func (p *processor) streamFiles(
+	ctx context.Context,
+	jsons <-chan pathDirEntry,
+	pipeErr chan<- error,
+	metadata []byte,
+	stream streamWriter,
+) {
+	defer close(pipeErr)
+	var (
+		gzipWriter = gzip.NewWriter(stream)
+		tarWriter  = tar.NewWriter(gzipWriter)
+	)
+	defer func() {
+		stream.CloseWithError(errors.Join(
+			tarWriter.Close(),
+			gzipWriter.Close()))
+	}()
+
+	header := &tar.Header{
+		Name: "metadata",
+		Size: int64(len(metadata)),
+	}
+
+	if err := tarWriter.WriteHeader(header); err != nil {
+		pipeErr <- fmt.Errorf(
+			"failed to write metadata header to tar writer %w", err)
+		return
+	}
+	metadataReader := bytes.NewReader(metadata)
+
+	if _, err := io.Copy(tarWriter, metadataReader); err != nil {
+		pipeErr <- fmt.Errorf(
+			"failed to write metadata to tar writer %w", err)
+		return
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case pde, ok := <-jsons:
+			if !ok {
+				return
+			}
+			// Check file name
+			if !util.ConformingFileName(pde.entry.Name()) {
+				pipeErr <- fmt.Errorf("%q is not a conforming file name", pde.entry.Name())
+				return
+			}
+
+			fileContent, err := os.ReadFile(pde.path)
+			if err != nil {
+				pipeErr <- fmt.Errorf("could not read file %w", err)
+				return
+			}
+
+			if err = p.checkFile(pde.path, fileContent); err != nil {
+				pipeErr <- fmt.Errorf("failed to check file %w", err)
+				return
+			}
+
+			fi, err := pde.entry.Info()
+			if err != nil {
+				pipeErr <- fmt.Errorf("cannot stat file %w", err)
+				return
+			}
+
+			header := &tar.Header{
+				Name:    pde.entry.Name(),
+				Size:    fi.Size(),
+				Mode:    int64(fi.Mode()),
+				ModTime: fi.ModTime(),
+			}
+			if err := tarWriter.WriteHeader(header); err != nil {
+				pipeErr <- fmt.Errorf("failed to write file header to tar writer %w", err)
+				return
+			}
+
+			if _, err := io.Copy(tarWriter, bytes.NewReader(fileContent)); err != nil {
+				pipeErr <- fmt.Errorf("failed to write file to tar writer %w", err)
+				return
+			}
+
+			signature, err := p.createSignature(pde.path, fileContent)
+			if err != nil {
+				pipeErr <- fmt.Errorf("failed to create signature %w", err)
+				return
+			}
+			if signature != "" {
+				header := &tar.Header{
+					Name: pde.path + ".asc",
+					Size: int64(len(signature)),
+				}
+
+				if err := tarWriter.WriteHeader(header); err != nil {
+					pipeErr <- fmt.Errorf(
+						"failed to write signature header to tar writer %w", err)
+					return
+				}
+
+				if _, err := io.Copy(tarWriter, strings.NewReader(signature)); err != nil {
+					pipeErr <- fmt.Errorf("failed to write signature to tar writer %w", err)
+					return
+				}
+			}
+		} // select
+	} // for all files
+}
+
 // process attemps to upload files to the server via tar stream.
 // It prints the response messages.
 func (p *processor) process(ctx context.Context, files []string) error {
@@ -238,116 +352,15 @@ func (p *processor) process(ctx context.Context, files []string) error {
 		log.Printf("failed to create metadata %v", err)
 		return err
 	}
-	header := &tar.Header{
-		Name: "metadata",
-		Size: int64(len(metadata)),
-	}
-
 	var (
-		jsons   = make(chan pathDirEntry)
-		pipeErr = make(chan error, 1)
-		walkErr = make(chan error, 1)
-		done    = make(chan struct{})
+		jsons     = make(chan pathDirEntry)
+		streamErr = make(chan error, 1)
+		walkErr   = make(chan error, 1)
+		done      = make(chan struct{})
 	)
 	defer close(done)
 
-	go func() {
-		defer close(pipeErr)
-		var (
-			gzipWriter = gzip.NewWriter(pw)
-			tarWriter  = tar.NewWriter(gzipWriter)
-		)
-		defer func() {
-			pw.CloseWithError(errors.Join(
-				tarWriter.Close(),
-				gzipWriter.Close()))
-		}()
-
-		if err := tarWriter.WriteHeader(header); err != nil {
-			pipeErr <- fmt.Errorf(
-				"failed to write metadata header to tar writer %w", err)
-			return
-		}
-		metadataReader := bytes.NewReader(metadata)
-
-		if _, err := io.Copy(tarWriter, metadataReader); err != nil {
-			pipeErr <- fmt.Errorf(
-				"failed to write metadata to tar writer %w", err)
-			return
-		}
-
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case pde, ok := <-jsons:
-				if !ok {
-					return
-				}
-				// Check file name
-				if !util.ConformingFileName(pde.entry.Name()) {
-					pipeErr <- fmt.Errorf("%q is not a conforming file name", pde.entry.Name())
-					return
-				}
-
-				fileContent, err := os.ReadFile(pde.path)
-				if err != nil {
-					pipeErr <- fmt.Errorf("could not read file %w", err)
-					return
-				}
-
-				if err = p.checkFile(pde.path, fileContent); err != nil {
-					pipeErr <- fmt.Errorf("failed to check file %w", err)
-					return
-				}
-
-				fi, err := pde.entry.Info()
-				if err != nil {
-					pipeErr <- fmt.Errorf("cannot stat file %w", err)
-					return
-				}
-
-				header := &tar.Header{
-					Name:    pde.entry.Name(),
-					Size:    fi.Size(),
-					Mode:    int64(fi.Mode()),
-					ModTime: fi.ModTime(),
-				}
-				if err := tarWriter.WriteHeader(header); err != nil {
-					pipeErr <- fmt.Errorf("failed to write file header to tar writer %w", err)
-					return
-				}
-
-				if _, err := io.Copy(tarWriter, bytes.NewReader(fileContent)); err != nil {
-					pipeErr <- fmt.Errorf("failed to write file to tar writer %w", err)
-					return
-				}
-
-				signature, err := p.createSignature(pde.path, fileContent)
-				if err != nil {
-					pipeErr <- fmt.Errorf("failed to create signature %w", err)
-					return
-				}
-				if signature != "" {
-					header := &tar.Header{
-						Name: pde.path + ".asc",
-						Size: int64(len(signature)),
-					}
-
-					if err := tarWriter.WriteHeader(header); err != nil {
-						pipeErr <- fmt.Errorf(
-							"failed to write signature header to tar writer %w", err)
-						return
-					}
-
-					if _, err := io.Copy(tarWriter, strings.NewReader(signature)); err != nil {
-						pipeErr <- fmt.Errorf("failed to write signature to tar writer %w", err)
-						return
-					}
-				}
-			} // select
-		} // for all files
-	}() // Go routine to fill out going reader.
+	go p.streamFiles(ctx, jsons, streamErr, metadata, pw)
 
 	go func() {
 		defer close(walkErr)
@@ -362,7 +375,7 @@ func (p *processor) process(ctx context.Context, files []string) error {
 	if err != nil {
 		return errors.Join(
 			fmt.Errorf("failed to create request %w", err),
-			<-pipeErr,
+			<-streamErr,
 			<-walkErr)
 	}
 
@@ -373,7 +386,7 @@ func (p *processor) process(ctx context.Context, files []string) error {
 	if err != nil {
 		return errors.Join(
 			fmt.Errorf("failed to send request %w", err),
-			<-pipeErr,
+			<-streamErr,
 			<-walkErr)
 	}
 	defer resp.Body.Close()
@@ -389,19 +402,19 @@ func (p *processor) process(ctx context.Context, files []string) error {
 		if _, err := io.Copy(&sb, resp.Body); err != nil {
 			return errors.Join(
 				fmt.Errorf("reading non-JSON reply from server failed: %w", err),
-				<-pipeErr)
+				<-streamErr)
 		}
 		return errors.Join(
 			fmt.Errorf("non-JSON reply from server: %v", sb.String()),
 			uploadErr,
-			<-pipeErr,
+			<-streamErr,
 			<-walkErr)
 	}
 
 	return errors.Join(
 		dumpUploadResults(resp.Body),
 		uploadErr,
-		<-pipeErr,
+		<-streamErr,
 		<-walkErr)
 }
 
