@@ -320,13 +320,11 @@ func (p *processor) streamFiles(
 					Name: pde.path + ".asc",
 					Size: int64(len(signature)),
 				}
-
 				if err := tarWriter.WriteHeader(header); err != nil {
 					return fmt.Errorf(
 						"failed to write signature header to tar writer %w", err)
 				}
-
-				if _, err := io.Copy(tarWriter, strings.NewReader(signature)); err != nil {
+				if _, err := io.WriteString(tarWriter, signature); err != nil {
 					return fmt.Errorf("failed to write signature to tar writer %w", err)
 				}
 			}
