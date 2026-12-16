@@ -47,8 +47,8 @@ func loadIndex(filename string) ([]string, error) {
 }
 
 func updateIndex(dir string, summaries []summaryPath) error {
-	index := filepath.Join(dir, "index.txt")
-	lines, err := loadIndex(index)
+	indexFile := filepath.Join(dir, "index.txt")
+	lines, err := loadIndex(indexFile)
 	if err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func updateIndex(dir string, summaries []summaryPath) error {
 	// Remove duplicates.
 	lines = slices.Compact(lines)
 	// Create new to break hard link.
-	f, err := os.Create(index)
+	f, err := os.Create(indexFile)
 	if err != nil {
 		return err
 	}
@@ -73,109 +73,98 @@ func updateIndex(dir string, summaries []summaryPath) error {
 	return errors.Join(out.Flush(), f.Close())
 }
 
-func updateChanges(dir string, summaries []summaryPath) error {
-	type change struct {
-		time time.Time
-		path string
+type change struct {
+	time time.Time
+	path string
+}
+
+func (c change) pathCompare(b change) int {
+	return strings.Compare(c.path, b.path)
+}
+
+const (
+	pathColumn = 0
+	timeColumn = 1
+)
+
+func loadChanges(filename string) ([]change, error) {
+	f, err := os.Open(filename)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
 	}
-
-	const (
-		pathColumn = 0
-		timeColumn = 1
-	)
-
-	changes := filepath.Join(dir, "changes.csv")
-
-	chs, err := func() ([]change, error) {
-		f, err := os.Open(changes)
+	defer f.Close()
+	r := csv.NewReader(f)
+	r.FieldsPerRecord = 2
+	r.ReuseRecord = true
+	changes := make([]change, 0, 1_024)
+	for {
+		record, err := r.Read()
+		if err == io.EOF {
+			break
+		}
 		if err != nil {
-			if os.IsNotExist(err) {
-				chs := []change{}
-				for _, summary := range summaries {
-					chs = append(chs, change{summary.Summary.CurrentReleaseDate, summary.Filename})
-				}
-				return chs, nil
-			}
 			return nil, err
 		}
-		defer f.Close()
-		var chs []change
-		r := csv.NewReader(f)
-		r.FieldsPerRecord = 2
-		r.ReuseRecord = true
-		replaced := false
-
-		/* XXX: What is this for?
-		paths := []string{}
-		for _, summary := range summaries {
-			paths = append(paths, summary.Filename)
+		t, err := time.Parse(dateFormat, record[timeColumn])
+		if err != nil {
+			return nil, err
 		}
-		*/
+		changes = append(changes, change{t, record[pathColumn]})
+	}
+	// Sort by name to find replacements.
+	slices.SortFunc(changes, change.pathCompare)
+	return slices.CompactFunc(changes, func(a, b change) bool {
+		return a.path == b.path
+	}), nil
+}
 
-		for {
-			record, err := r.Read()
-			if err == io.EOF {
-				break
-			}
-			if err != nil {
-				return nil, err
-			}
-			// Check if new is already in.
-			if index, found := slices.BinarySearchFunc(
-				summaries,
-				summaryPath{Filename: record[pathColumn]},
-				func(a, b summaryPath) int {
-					return strings.Compare(a.Filename, b.Filename)
-				},
-			); found {
-				summaryEntry := &summaries[index]
-				releaseDate := summaryEntry.Summary.CurrentReleaseDate
-				// Identical -> no change at all.
-				if record[timeColumn] == releaseDate.Format(dateFormat) {
-					return nil, nil
-				}
-				// replace old entry
-				replaced = true
-				chs = append(chs, change{releaseDate, summaryEntry.Filename})
-				continue
-			}
-			t, err := time.Parse(dateFormat, record[timeColumn])
-			if err != nil {
-				return nil, err
-			}
-			chs = append(chs, change{t, record[pathColumn]})
-		}
-		if !replaced {
-			for _, s := range summaries {
-				chs = append(chs, change{s.Summary.CurrentReleaseDate, s.Filename})
-			}
-		}
-		return chs, nil
-	}()
-
+func updateChanges(dir string, summaries []summaryPath) error {
+	changesFile := filepath.Join(dir, "changes.csv")
+	changes, err := loadChanges(changesFile)
 	if err != nil {
 		return err
 	}
-	if len(chs) == 0 {
+	insert := make([]change, 0, len(summaries))
+	for _, summary := range summaries {
+		if index, found := slices.BinarySearchFunc(
+			changes,
+			change{path: summary.Filename},
+			change.pathCompare,
+		); found {
+			// check we need to replace it.
+			if time := summary.Summary.CurrentReleaseDate; !time.Equal(changes[index].time) {
+				changes[index].time = time
+			}
+		} else { // new
+			insert = append(insert, change{
+				time: summary.Summary.CurrentReleaseDate,
+				path: summary.Filename,
+			})
+		}
+	}
+	changes = append(changes, insert...)
+	if len(changes) == 0 {
 		return nil
 	}
-	// Sort descending
-	slices.SortFunc(chs, func(a, b change) int {
+	// Sort in reverse order
+	slices.SortFunc(changes, func(a, b change) int {
 		return b.time.Compare(a.time)
 	})
 	// Create new to break hard link.
-	o, err := os.Create(changes)
+	o, err := os.Create(changesFile)
 	if err != nil {
 		return err
 	}
 	c := util.NewFullyQuotedCSWWriter(o)
 	record := make([]string, 2)
-	for _, ch := range chs {
+	for _, ch := range changes {
 		record[timeColumn] = ch.time.Format(dateFormat)
 		record[pathColumn] = ch.path
 		if err := c.Write(record); err != nil {
-			o.Close()
-			return err
+			return errors.Join(o.Close(), err)
 		}
 	}
 	c.Flush()
@@ -186,6 +175,5 @@ func updateIndices(dir string, summaries []summaryPath) error {
 	if err := updateIndex(dir, summaries); err != nil {
 		return err
 	}
-
 	return updateChanges(dir, summaries)
 }
