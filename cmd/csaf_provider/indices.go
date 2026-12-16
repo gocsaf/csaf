@@ -29,60 +29,48 @@ type summaryPath struct {
 	Summary  csaf.AdvisorySummary
 }
 
+func loadIndex(filename string) ([]string, error) {
+	f, err := os.Open(filename)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer f.Close()
+	lines := make([]string, 0, 1_024)
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		lines = append(lines, scanner.Text())
+	}
+	return lines, scanner.Err()
+}
+
 func updateIndex(dir string, summaries []summaryPath) error {
 	index := filepath.Join(dir, "index.txt")
-
-	lines, err := func() ([]string, error) {
-		paths := []string{}
-		f, err := os.Open(index)
-		if err != nil {
-			if os.IsNotExist(err) {
-				for _, summary := range summaries {
-					paths = append(paths, summary.Filename)
-				}
-				return paths, nil
-			}
-			return nil, err
-		}
-		defer f.Close()
-		var lines []string
-		scanner := bufio.NewScanner(f)
-		for scanner.Scan() {
-			// stop scanning when we found it.
-			if line := scanner.Text(); !slices.Contains(lines, line) {
-				lines = append(lines, line)
-			} else {
-				if index, found := slices.BinarySearch(paths, line); found {
-					paths = slices.Delete(paths, index, index+1)
-				}
-			}
-		}
-		if err := scanner.Err(); err != nil {
-			return nil, err
-		}
-		return append(lines, paths...), nil
-	}()
+	lines, err := loadIndex(index)
 	if err != nil {
 		return err
+	}
+	for _, summary := range summaries {
+		lines = append(lines, summary.Filename)
 	}
 	if len(lines) == 0 {
 		return nil
 	}
+	slices.Sort(lines)
+	// Remove duplicates.
+	lines = slices.Compact(lines)
 	// Create new to break hard link.
 	f, err := os.Create(index)
 	if err != nil {
 		return err
 	}
-	slices.Sort(lines)
 	out := bufio.NewWriter(f)
 	for _, line := range lines {
 		fmt.Fprintln(out, line)
 	}
-	if err := out.Flush(); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
+	return errors.Join(out.Flush(), f.Close())
 }
 
 func updateChanges(dir string, summaries []summaryPath) error {
