@@ -695,16 +695,12 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 			index++
 		}
 
-		err = finalizeROLIE(rolie, feed)
-		if err != nil {
+		if err := finalizeROLIE(rolie, feed); err != nil {
 			return err
 		}
 
 		// Only write index.txt and changes.csv if configured.
 		if c.cfg.WriteIndices {
-			slices.SortFunc(summaries, func(a, b summaryPath) int {
-				return strings.Compare(a.Filename, b.Filename)
-			})
 			if err := updateIndices(folder, summaries); err != nil {
 				return err
 			}
