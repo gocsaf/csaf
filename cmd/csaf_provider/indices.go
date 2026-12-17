@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +28,10 @@ import (
 type summaryPath struct {
 	Filename string
 	Summary  csaf.AdvisorySummary
+}
+
+func (s *summaryPath) yearFilename() string {
+	return strconv.Itoa(s.Summary.InitialReleaseDate.Year()) + "/" + s.Filename
 }
 
 func loadIndex(filename string) ([]string, error) {
@@ -52,8 +57,8 @@ func updateIndex(dir string, summaries []summaryPath) error {
 	if err != nil {
 		return err
 	}
-	for _, summary := range summaries {
-		lines = append(lines, summary.Filename)
+	for _, s := range summaries {
+		lines = append(lines, s.yearFilename())
 	}
 	if len(lines) == 0 {
 		return nil
@@ -128,20 +133,20 @@ func updateChanges(dir string, summaries []summaryPath) error {
 		return err
 	}
 	insert := make([]change, 0, len(summaries))
-	for _, summary := range summaries {
+	for _, s := range summaries {
 		if index, found := slices.BinarySearchFunc(
 			changes,
-			change{path: summary.Filename},
+			change{path: s.Filename},
 			change.pathCompare,
 		); found {
 			// check we need to replace it.
-			if time := summary.Summary.CurrentReleaseDate; !time.Equal(changes[index].time) {
+			if time := s.Summary.CurrentReleaseDate; !time.Equal(changes[index].time) {
 				changes[index].time = time
 			}
 		} else { // new
 			insert = append(insert, change{
-				time: summary.Summary.CurrentReleaseDate,
-				path: summary.Filename,
+				time: s.Summary.CurrentReleaseDate,
+				path: s.yearFilename(),
 			})
 		}
 	}
