@@ -503,7 +503,7 @@ func cleanupFilename(tr *tar.Reader) (*tar.Header, string, error) {
 	return header, cleanFilename, nil
 }
 
-func (c *controller) getDataFromFile(
+func (c *controller) dataFromFile(
 	tr *tar.Reader,
 	pe *util.PathEval,
 	rv csaf.RemoteValidator,
@@ -571,7 +571,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 	}
 
 	// If the request meta data contains no TLP we Extract it from the first document.
-	data, content, ex, cleanFilename, err := c.getDataFromFile(tarReader, pe, rv)
+	data, content, ex, cleanFilename, err := c.dataFromFile(tarReader, pe, rv)
 	if errors.Is(err, io.EOF) {
 		return nil, errors.New("request contains no files")
 	}
@@ -602,7 +602,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 			warn := func(msg string) { warnings = append(warnings, msg) }
 
 			if index > 0 {
-				data, content, ex, cleanFilename, err = c.getDataFromFile(tarReader, pe, rv)
+				data, content, ex, cleanFilename, err = c.dataFromFile(tarReader, pe, rv)
 				if errors.Is(err, io.EOF) {
 					break
 				}
@@ -709,7 +709,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 	}
 
 	if err := doTransaction(c.cfg, t, transaction); err != nil {
-		return nil, err
+		return &result, err
 	}
 
 	return &result, nil
