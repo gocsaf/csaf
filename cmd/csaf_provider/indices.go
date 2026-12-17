@@ -143,9 +143,10 @@ func updateChanges(dir string, summaries []summaryPath) error {
 	}
 	insert := make([]change, 0, len(summaries))
 	for _, s := range summaries {
+		yf := s.yearFilename()
 		if index, found := slices.BinarySearchFunc(
 			changes,
-			change{path: s.yearFilename()},
+			change{path: yf},
 			change.pathCompare,
 		); found {
 			// check we need to replace it.
@@ -155,7 +156,7 @@ func updateChanges(dir string, summaries []summaryPath) error {
 		} else { // new
 			insert = append(insert, change{
 				time: s.Summary.CurrentReleaseDate,
-				path: s.yearFilename(),
+				path: yf,
 			})
 		}
 	}
