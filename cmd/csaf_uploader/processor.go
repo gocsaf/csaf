@@ -197,7 +197,6 @@ type pathDirEntry struct {
 
 func walkFiles(
 	ctx context.Context,
-	done <-chan struct{},
 	jsons chan<- pathDirEntry,
 	files []string,
 ) error {
@@ -217,8 +216,6 @@ func walkFiles(
 			path:  path,
 			entry: dirEntry,
 		}:
-		case <-done:
-			return errors.New("remotely canceled")
 		case <-ctx.Done():
 			return errors.New("locally canceled")
 		}
@@ -335,6 +332,10 @@ func (p *processor) streamFiles(
 // process attemps to upload files to the server via tar stream.
 // It prints the response messages.
 func (p *processor) process(ctx context.Context, files []string) error {
+
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	pr, pw := io.Pipe()
 	metadata, err := p.createMetadata()
 	if err != nil {
@@ -345,26 +346,25 @@ func (p *processor) process(ctx context.Context, files []string) error {
 		jsons     = make(chan pathDirEntry)
 		streamErr = make(chan error, 1)
 		walkErr   = make(chan error, 1)
-		done      = make(chan struct{})
 	)
-	defer close(done)
 
 	go func() {
 		defer close(walkErr)
-		walkErr <- walkFiles(ctx, done, jsons, files)
+		walkErr <- walkFiles(cctx, jsons, files)
 	}()
 
 	go func() {
 		defer close(streamErr)
-		streamErr <- p.streamFiles(ctx, jsons, metadata, pw)
+		streamErr <- p.streamFiles(cctx, jsons, metadata, pw)
 	}()
 
 	req, err := http.NewRequestWithContext(
-		ctx,
+		cctx,
 		"POST",
 		p.cfg.URL+"/api/bulk_upload",
 		pr)
 	if err != nil {
+		cancel()
 		return errors.Join(
 			fmt.Errorf("failed to create request %w", err),
 			<-streamErr,
@@ -376,6 +376,7 @@ func (p *processor) process(ctx context.Context, files []string) error {
 
 	resp, err := p.httpClient().Do(req)
 	if err != nil {
+		cancel()
 		return errors.Join(
 			fmt.Errorf("failed to send request %w", err),
 			<-streamErr,
@@ -386,16 +387,20 @@ func (p *processor) process(ctx context.Context, files []string) error {
 	var uploadErr error
 	if resp.StatusCode != http.StatusOK {
 		uploadErr = fmt.Errorf("upload failed: %s", resp.Status)
+		cancel()
 	}
 
 	// We expect a JSON answer so all other is not valid.
 	if !strings.Contains(resp.Header.Get("Content-Type"), "application/json") {
 		var sb strings.Builder
 		if _, err := io.Copy(&sb, resp.Body); err != nil {
+			cancel()
 			return errors.Join(
 				fmt.Errorf("reading non-JSON reply from server failed: %w", err),
-				<-streamErr)
+				<-streamErr,
+				<-walkErr)
 		}
+		cancel()
 		return errors.Join(
 			fmt.Errorf("non-JSON reply from server: %v", sb.String()),
 			uploadErr,
