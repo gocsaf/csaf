@@ -87,6 +87,14 @@ func (c change) pathCompare(b change) int {
 	return strings.Compare(c.path, b.path)
 }
 
+func (c change) reverseTime(b change) int {
+	return b.time.Compare(c.time)
+}
+
+func (c change) equalPath(b change) bool {
+	return c.path == b.path
+}
+
 const (
 	pathColumn = 0
 	timeColumn = 1
@@ -117,13 +125,14 @@ func loadChanges(filename string) ([]change, error) {
 		if err != nil {
 			return nil, err
 		}
-		changes = append(changes, change{t, record[pathColumn]})
+		changes = append(changes, change{
+			time: t,
+			path: record[pathColumn],
+		})
 	}
 	// Sort by name to find replacements.
 	slices.SortFunc(changes, change.pathCompare)
-	return slices.CompactFunc(changes, func(a, b change) bool {
-		return a.path == b.path
-	}), nil
+	return slices.CompactFunc(changes, change.equalPath), nil
 }
 
 func updateChanges(dir string, summaries []summaryPath) error {
@@ -140,8 +149,8 @@ func updateChanges(dir string, summaries []summaryPath) error {
 			change.pathCompare,
 		); found {
 			// check we need to replace it.
-			if time := s.Summary.CurrentReleaseDate; !time.Equal(changes[index].time) {
-				changes[index].time = time
+			if t := s.Summary.CurrentReleaseDate; !t.Equal(changes[index].time) {
+				changes[index].time = t
 			}
 		} else { // new
 			insert = append(insert, change{
@@ -155,9 +164,7 @@ func updateChanges(dir string, summaries []summaryPath) error {
 		return nil
 	}
 	// Sort in reverse order
-	slices.SortFunc(changes, func(a, b change) int {
-		return b.time.Compare(a.time)
-	})
+	slices.SortFunc(changes, change.reverseTime)
 	// Create new to break hard link.
 	o, err := os.Create(changesFile)
 	if err != nil {
