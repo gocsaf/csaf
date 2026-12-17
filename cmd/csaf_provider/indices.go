@@ -145,7 +145,7 @@ func updateChanges(dir string, summaries []summaryPath) error {
 	for _, s := range summaries {
 		if index, found := slices.BinarySearchFunc(
 			changes,
-			change{path: s.Filename},
+			change{path: s.yearFilename()},
 			change.pathCompare,
 		); found {
 			// check we need to replace it.
