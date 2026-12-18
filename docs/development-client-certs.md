@@ -5,12 +5,12 @@ the bare bones certificate authority from the
 [development-ca.md](development-ca.md).
 
 (In production setups, it is very likely that two different CAs
-would used for server and for client certificates.)
+would be used for server and for client certificates.)
 
 The following lines directly create the client certificate.
 (As opposed to first creating a certificate signing request and
 then signing it.)
-<!-- MARKDOWN-AUTO-DOCS:START (CODE:src=../docs/scripts/createCCForITest.sh&lines=15-35) -->
+<!-- MARKDOWN-AUTO-DOCS:START (CODE:src=../docs/scripts/createCCForITest.sh&lines=17-35) -->
 <!-- The below code snippet is automatically added from ../docs/scripts/createCCForITest.sh -->
 ```sh
 cd ~/${FOLDERNAME}
@@ -38,7 +38,7 @@ certtool --load-ca-certificate rootca-cert.pem --load-certificate testclient1.cr
 
 and we do a second one with shorter expiration day:
 
-<!-- MARKDOWN-AUTO-DOCS:START (CODE:src=../docs/scripts/createCCForITest.sh&lines=34-53) -->
+<!-- MARKDOWN-AUTO-DOCS:START (CODE:src=../docs/scripts/createCCForITest.sh&lines=36-53) -->
 <!-- The below code snippet is automatically added from ../docs/scripts/createCCForITest.sh -->
 ```sh
 certtool --load-ca-certificate rootca-cert.pem --load-certificate testclient1.crt --load-privkey testclient1-key.pem --to-p12 --p12-name "Test Client 1" --null-password --outder --outfile testclient1.p12
