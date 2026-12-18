@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"iter"
 	"log"
 	"net/http"
 	"os"
@@ -195,46 +196,40 @@ type pathDirEntry struct {
 	entry fs.DirEntry
 }
 
-func walkFiles(
-	ctx context.Context,
-	cancel func(),
-	jsons chan<- pathDirEntry,
-	files []string,
-) error {
-	defer close(jsons)
-	errorf := cancelErrorf(cancel)
-	walk := func(path string, dirEntry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !dirEntry.Type().IsRegular() {
-			return nil
-		}
-		if !strings.EqualFold(filepath.Ext(dirEntry.Name()), ".json") {
-			return nil
-		}
-		select {
-		case jsons <- pathDirEntry{
-			path:  path,
-			entry: dirEntry,
-		}:
-		case <-ctx.Done():
-			return errors.New("locally canceled")
-		}
-		return nil
-	}
-	for _, file := range files {
-		if err := filepath.WalkDir(file, walk); err != nil {
-			return errorf("walking files failed: %w", err)
-		}
-	}
-	return nil
+type walker struct {
+	files []string
+	err   error
 }
 
-func cancelErrorf(cancel func()) func(string, ...any) error {
-	return func(format string, a ...any) error {
-		cancel()
-		return fmt.Errorf(format, a...)
+func (w *walker) walk() iter.Seq[pathDirEntry] {
+	stop := errors.New("stop")
+	return func(yield func(pathDirEntry) bool) {
+		walk := func(path string, dirEntry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !dirEntry.Type().IsRegular() {
+				return nil
+			}
+			if !strings.EqualFold(filepath.Ext(dirEntry.Name()), ".json") {
+				return nil
+			}
+			if !yield(pathDirEntry{
+				path:  path,
+				entry: dirEntry,
+			}) {
+				return stop
+			}
+			return nil
+		}
+		for _, file := range w.files {
+			if err := filepath.WalkDir(file, walk); err != nil {
+				if err != stop {
+					w.err = err
+				}
+				return
+			}
+		}
 	}
 }
 
@@ -245,8 +240,7 @@ type streamWriter interface {
 
 func (p *processor) streamFiles(
 	ctx context.Context,
-	cancel func(),
-	jsons <-chan pathDirEntry,
+	files []string,
 	metadata []byte,
 	stream streamWriter,
 ) error {
@@ -265,80 +259,78 @@ func (p *processor) streamFiles(
 		Size: int64(len(metadata)),
 	}
 
-	errorf := cancelErrorf(cancel)
-
 	if err := tarWriter.WriteHeader(header); err != nil {
-		return errorf(
+		return fmt.Errorf(
 			"failed to write metadata header to tar writer %w", err)
 	}
 
 	if _, err := tarWriter.Write(metadata); err != nil {
-		return errorf(
+		return fmt.Errorf(
 			"failed to write metadata to tar writer %w", err)
 	}
 
 	eval := util.NewPathEval()
 
-	for {
+	w := walker{files: files}
+
+	for pde := range w.walk() {
 		select {
 		case <-ctx.Done():
-			return nil
-		case pde, ok := <-jsons:
-			if !ok {
-				return nil
-			}
-			// Check file name
-			if !util.ConformingFileName(pde.entry.Name()) {
-				return errorf("%q is not a conforming file name", pde.entry.Name())
-			}
+			return errors.New("canceled")
+		default:
+		}
+		// Check file name
+		if !util.ConformingFileName(pde.entry.Name()) {
+			return fmt.Errorf("%q is not a conforming file name", pde.entry.Name())
+		}
 
-			fileContent, err := os.ReadFile(pde.path)
-			if err != nil {
-				return errorf("could not read file %w", err)
-			}
+		fileContent, err := os.ReadFile(pde.path)
+		if err != nil {
+			return fmt.Errorf("could not read file %w", err)
+		}
 
-			if err = p.checkFile(eval, pde.path, fileContent); err != nil {
-				return errorf("failed to check file %w", err)
-			}
+		if err = p.checkFile(eval, pde.path, fileContent); err != nil {
+			return fmt.Errorf("failed to check file %w", err)
+		}
 
-			fi, err := pde.entry.Info()
-			if err != nil {
-				return errorf("cannot stat file %w", err)
-			}
+		fi, err := pde.entry.Info()
+		if err != nil {
+			return fmt.Errorf("cannot stat file %w", err)
+		}
 
+		header := &tar.Header{
+			Name:    pde.entry.Name(),
+			Size:    fi.Size(),
+			Mode:    int64(fi.Mode()),
+			ModTime: fi.ModTime(),
+		}
+		if err := tarWriter.WriteHeader(header); err != nil {
+			return fmt.Errorf("failed to write file header to tar writer %w", err)
+		}
+
+		if _, err := tarWriter.Write(fileContent); err != nil {
+			return fmt.Errorf("failed to write file to tar writer %w", err)
+		}
+
+		signature, err := p.createSignature(pde.path, fileContent)
+		if err != nil {
+			return fmt.Errorf("failed to create signature %w", err)
+		}
+		if signature != "" {
 			header := &tar.Header{
-				Name:    pde.entry.Name(),
-				Size:    fi.Size(),
-				Mode:    int64(fi.Mode()),
-				ModTime: fi.ModTime(),
+				Name: pde.path + ".asc",
+				Size: int64(len(signature)),
 			}
 			if err := tarWriter.WriteHeader(header); err != nil {
-				return errorf("failed to write file header to tar writer %w", err)
+				return fmt.Errorf(
+					"failed to write signature header to tar writer %w", err)
 			}
-
-			if _, err := tarWriter.Write(fileContent); err != nil {
-				return errorf("failed to write file to tar writer %w", err)
+			if _, err := io.WriteString(tarWriter, signature); err != nil {
+				return fmt.Errorf("failed to write signature to tar writer %w", err)
 			}
-
-			signature, err := p.createSignature(pde.path, fileContent)
-			if err != nil {
-				return errorf("failed to create signature %w", err)
-			}
-			if signature != "" {
-				header := &tar.Header{
-					Name: pde.path + ".asc",
-					Size: int64(len(signature)),
-				}
-				if err := tarWriter.WriteHeader(header); err != nil {
-					return errorf(
-						"failed to write signature header to tar writer %w", err)
-				}
-				if _, err := io.WriteString(tarWriter, signature); err != nil {
-					return errorf("failed to write signature to tar writer %w", err)
-				}
-			}
-		} // select
+		}
 	} // for all files
+	return w.err
 }
 
 // process attemps to upload files to the server via tar stream.
@@ -354,23 +346,18 @@ func (p *processor) process(ctx context.Context, files []string) error {
 		log.Printf("failed to create metadata %v", err)
 		return err
 	}
-	var (
-		jsons     = make(chan pathDirEntry)
-		streamErr = make(chan error, 1)
-		walkErr   = make(chan error, 1)
-	)
 
-	go func() {
-		defer close(walkErr)
-		walkErr <- walkFiles(cctx, cancel, jsons, files)
-	}()
+	streamErr := make(chan error, 1)
 
 	go func() {
 		defer close(streamErr)
-		streamErr <- p.streamFiles(cctx, cancel, jsons, metadata, pw)
+		streamErr <- p.streamFiles(cctx, files, metadata, pw)
 	}()
 
-	errorf := cancelErrorf(cancel)
+	errorf := func(format string, a ...any) error {
+		cancel()
+		return fmt.Errorf(format, a...)
+	}
 
 	req, err := http.NewRequestWithContext(
 		cctx,
@@ -380,8 +367,7 @@ func (p *processor) process(ctx context.Context, files []string) error {
 	if err != nil {
 		return errors.Join(
 			errorf("failed to create request %w", err),
-			<-streamErr,
-			<-walkErr)
+			<-streamErr)
 	}
 
 	req.Header.Set("X-CSAF-PROVIDER-AUTH", p.cfg.cachedAuth)
@@ -391,8 +377,7 @@ func (p *processor) process(ctx context.Context, files []string) error {
 	if err != nil {
 		return errors.Join(
 			errorf("failed to send request %w", err),
-			<-streamErr,
-			<-walkErr)
+			<-streamErr)
 	}
 	defer resp.Body.Close()
 
@@ -407,21 +392,18 @@ func (p *processor) process(ctx context.Context, files []string) error {
 		if _, err := io.Copy(&sb, resp.Body); err != nil {
 			return errors.Join(
 				errorf("reading non-JSON reply from server failed: %w", err),
-				<-streamErr,
-				<-walkErr)
+				<-streamErr)
 		}
 		return errors.Join(
 			errorf("non-JSON reply from server: %v", sb.String()),
 			uploadErr,
-			<-streamErr,
-			<-walkErr)
+			<-streamErr)
 	}
 
 	return errors.Join(
 		dumpUploadResults(resp.Body),
 		uploadErr,
-		<-streamErr,
-		<-walkErr)
+		<-streamErr)
 }
 
 func dumpUploadResults(r io.Reader) error {
