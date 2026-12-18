@@ -11,165 +11,182 @@ package main
 import (
 	"bufio"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/gocsaf/csaf/v3/csaf"
 	"github.com/gocsaf/csaf/v3/util"
 )
 
-func updateIndex(dir, fname string) error {
+type summaryPath struct {
+	Filename string
+	Summary  csaf.AdvisorySummary
+}
 
-	index := filepath.Join(dir, "index.txt")
+func (s *summaryPath) yearFilename() string {
+	return strconv.Itoa(s.Summary.InitialReleaseDate.Year()) + "/" + s.Filename
+}
 
-	lines, err := func() ([]string, error) {
-		f, err := os.Open(index)
-		if err != nil {
-			if os.IsNotExist(err) {
-				return []string{fname}, nil
-			}
-			return nil, err
+func loadIndex(filename string) ([]string, error) {
+	f, err := os.Open(filename)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
 		}
-		defer f.Close()
-		var lines []string
-		scanner := bufio.NewScanner(f)
-		for scanner.Scan() {
-			// stop scanning when we found it.
-			if line := scanner.Text(); line != fname {
-				lines = append(lines, line)
-			} else {
-				return nil, nil
-			}
-		}
-		if err := scanner.Err(); err != nil {
-			return nil, err
-		}
-		return append(lines, fname), nil
-	}()
+		return nil, err
+	}
+	defer f.Close()
+	lines := make([]string, 0, 1_024)
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		lines = append(lines, scanner.Text())
+	}
+	return lines, scanner.Err()
+}
+
+func updateIndex(dir string, summaries []summaryPath) error {
+	indexFile := filepath.Join(dir, "index.txt")
+	lines, err := loadIndex(indexFile)
 	if err != nil {
 		return err
+	}
+	for _, s := range summaries {
+		lines = append(lines, s.yearFilename())
 	}
 	if len(lines) == 0 {
 		return nil
 	}
+	slices.Sort(lines)
+	// Remove duplicates.
+	lines = slices.Compact(lines)
 	// Create new to break hard link.
-	f, err := os.Create(index)
+	f, err := os.Create(indexFile)
 	if err != nil {
 		return err
 	}
-	slices.Sort(lines)
 	out := bufio.NewWriter(f)
 	for _, line := range lines {
 		fmt.Fprintln(out, line)
 	}
-	if err := out.Flush(); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
+	return errors.Join(out.Flush(), f.Close())
 }
 
-func updateChanges(dir, fname string, releaseDate time.Time) error {
+type change struct {
+	time time.Time
+	path string
+}
 
-	type change struct {
-		time time.Time
-		path string
+func (c change) pathCompare(b change) int {
+	return strings.Compare(c.path, b.path)
+}
+
+func (c change) reverseTime(b change) int {
+	return b.time.Compare(c.time)
+}
+
+func (c change) equalPath(b change) bool {
+	return c.path == b.path
+}
+
+const (
+	pathColumn = 0
+	timeColumn = 1
+)
+
+func loadChanges(filename string) ([]change, error) {
+	f, err := os.Open(filename)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
 	}
-
-	const (
-		pathColumn = 0
-		timeColumn = 1
-	)
-
-	changes := filepath.Join(dir, "changes.csv")
-
-	chs, err := func() ([]change, error) {
-		f, err := os.Open(changes)
+	defer f.Close()
+	r := csv.NewReader(f)
+	r.FieldsPerRecord = 2
+	r.ReuseRecord = true
+	changes := make([]change, 0, 1_024)
+	for {
+		record, err := r.Read()
+		if err == io.EOF {
+			break
+		}
 		if err != nil {
-			if os.IsNotExist(err) {
-				return []change{{releaseDate, fname}}, nil
-			}
 			return nil, err
 		}
-		defer f.Close()
-		var chs []change
-		r := csv.NewReader(f)
-		r.FieldsPerRecord = 2
-		r.ReuseRecord = true
-		replaced := false
-		for {
-			record, err := r.Read()
-			if err == io.EOF {
-				break
-			}
-			if err != nil {
-				return nil, err
-			}
-			// Check if new is already in.
-			if record[pathColumn] == fname {
-				// Identical -> no change at all.
-				if record[timeColumn] == releaseDate.Format(dateFormat) {
-					return nil, nil
-				}
-				// replace old entry
-				replaced = true
-				chs = append(chs, change{releaseDate, fname})
-				continue
-			}
-			t, err := time.Parse(dateFormat, record[timeColumn])
-			if err != nil {
-				return nil, err
-			}
-			chs = append(chs, change{t, record[pathColumn]})
+		t, err := time.Parse(dateFormat, record[timeColumn])
+		if err != nil {
+			return nil, err
 		}
-		if !replaced {
-			chs = append(chs, change{releaseDate, fname})
-		}
-		return chs, nil
-	}()
+		changes = append(changes, change{
+			time: t,
+			path: record[pathColumn],
+		})
+	}
+	// Sort by name to find replacements.
+	slices.SortFunc(changes, change.pathCompare)
+	return slices.CompactFunc(changes, change.equalPath), nil
+}
 
+func updateChanges(dir string, summaries []summaryPath) error {
+	changesFile := filepath.Join(dir, "changes.csv")
+	changes, err := loadChanges(changesFile)
 	if err != nil {
 		return err
 	}
-	if len(chs) == 0 {
+	insert := make([]change, 0, len(summaries))
+	for _, s := range summaries {
+		yf := s.yearFilename()
+		if index, found := slices.BinarySearchFunc(
+			changes,
+			change{path: yf},
+			change.pathCompare,
+		); found {
+			// check we need to replace it.
+			if t := s.Summary.CurrentReleaseDate; !t.Equal(changes[index].time) {
+				changes[index].time = t
+			}
+		} else { // new
+			insert = append(insert, change{
+				time: s.Summary.CurrentReleaseDate,
+				path: yf,
+			})
+		}
+	}
+	changes = append(changes, insert...)
+	if len(changes) == 0 {
 		return nil
 	}
-	// Sort descending
-	slices.SortFunc(chs, func(a, b change) int {
-		return b.time.Compare(a.time)
-	})
+	// Sort in reverse order
+	slices.SortFunc(changes, change.reverseTime)
 	// Create new to break hard link.
-	o, err := os.Create(changes)
+	o, err := os.Create(changesFile)
 	if err != nil {
 		return err
 	}
 	c := util.NewFullyQuotedCSWWriter(o)
 	record := make([]string, 2)
-	for _, ch := range chs {
+	for _, ch := range changes {
 		record[timeColumn] = ch.time.Format(dateFormat)
 		record[pathColumn] = ch.path
 		if err := c.Write(record); err != nil {
-			o.Close()
-			return err
+			return errors.Join(o.Close(), err)
 		}
 	}
 	c.Flush()
-	err1 := c.Error()
-	err2 := o.Close()
-	if err1 != nil {
-		return err1
-	}
-	return err2
+	return errors.Join(c.Error(), o.Close())
 }
 
-func updateIndices(dir, fname string, releaseDate time.Time) error {
-
-	if err := updateIndex(dir, fname); err != nil {
+func updateIndices(dir string, summaries []summaryPath) error {
+	if err := updateIndex(dir, summaries); err != nil {
 		return err
 	}
-
-	return updateChanges(dir, fname, releaseDate)
+	return updateChanges(dir, summaries)
 }
