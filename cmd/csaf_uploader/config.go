@@ -111,6 +111,7 @@ func (cfg *config) prepareCertificates() error {
 func readInteractive(prompt string, pw **string) error {
 	fmt.Print(prompt)
 	p, err := term.ReadPassword(int(os.Stdin.Fd()))
+	fmt.Println()
 	if err != nil {
 		return err
 	}
