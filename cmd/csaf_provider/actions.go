@@ -424,9 +424,16 @@ type UploadMetadata struct {
 	TLP        string `json:"tlp,omitempty"`
 }
 
+func (c *controller) limitUpload(r io.Reader) io.Reader {
+	if c.cfg.UploadLimit == nil {
+		return r
+	}
+	return io.LimitReader(r, *c.cfg.UploadLimit)
+}
+
 // readFile reads the content of a CSAF file and returns the data as byte array and JSON
 func (c *controller) readFile(tr *tar.Reader, filename string) ([]byte, any, error) {
-	data, err := io.ReadAll(tr)
+	data, err := io.ReadAll(c.limitUpload(tr))
 	if err != nil {
 		return nil, nil, fmt.Errorf("cannot read content of file %v: %w", filename, err)
 	}
@@ -454,7 +461,7 @@ func (c *controller) readMetadata(tr *tar.Reader) (*UploadMetadata, error) {
 		return nil, fmt.Errorf("extracting metadata failed: %w", err)
 	}
 
-	data, err := io.ReadAll(tr)
+	data, err := io.ReadAll(c.limitUpload(tr))
 	if err != nil {
 		return nil, fmt.Errorf("cannot read metadata: %w", err)
 	}
@@ -478,7 +485,7 @@ func (c *controller) readSignature(tr *tar.Reader) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("extracting header of signature file failed: %w", err)
 	}
-	signature, err := io.ReadAll(tr)
+	signature, err := io.ReadAll(c.limitUpload(tr))
 	if err != nil {
 		return nil, err
 	}
