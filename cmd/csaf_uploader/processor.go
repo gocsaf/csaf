@@ -243,15 +243,15 @@ func (p *processor) streamFiles(
 	files []string,
 	metadata []byte,
 	stream streamWriter,
-) error {
+) (retErr error) {
 	var (
 		gzipWriter = gzip.NewWriter(stream)
 		tarWriter  = tar.NewWriter(gzipWriter)
 	)
 	defer func() {
-		stream.CloseWithError(errors.Join(
+		retErr = errors.Join(retErr, stream.CloseWithError(errors.Join(
 			tarWriter.Close(),
-			gzipWriter.Close()))
+			gzipWriter.Close())))
 	}()
 
 	header := &tar.Header{
