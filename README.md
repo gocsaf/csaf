@@ -23,20 +23,13 @@ Includes an uploader command line tool for the trusted provider.
 > Version v4 has been released. This is the long-term supported version for CSAF 2.0.
 > It contains small corrections to the model that were found in v3.
 > For a migration guide from v3 to v4 see [here](./docs/migration_v3_v4.md).
+>
+> If you are interested in the work-in-progress support of the upcoming CSAF 2.1, look [here](https://github.com/gocsaf/csaf/tree/v5).
 
 Powers
 [ISDuBA](https://github.com/ISDuBA/ISDuBA),
 [Online CSAF Provider Check](https://check.provider.csaf.dev/)
 and others.
-
-
-> [!NOTE]
-> ### Development for CSAF 2.1 → new major version 5
-> [develop-5](https://github.com/gocsaf/csaf/tree/develop-5) is the branch
-where we are putting the new code for CSAF 2.1.
->
-> Here is our
-> [rough plan](https://github.com/gocsaf/csaf/blob/develop-4/docs/planning-for-csaf-2.1.md).
 
 
 ## Tools for users
