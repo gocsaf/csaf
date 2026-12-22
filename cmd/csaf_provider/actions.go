@@ -477,14 +477,13 @@ func (c *controller) readSignature(tr *tar.Reader) ([]byte, error) {
 
 // cleanupFilename transforms the filename from the header of a file from a tar stream and
 // checks if it is valid.
-func cleanupFilename(hdr *tar.Header) (string, error) {
+func cleanupFilename(name string) (string, error) {
 	// Get header of document file
-	bn := filepath.Base(hdr.Name)
+	bn := filepath.Base(name)
 	if !util.ConformingFileName(bn) {
 		return "", fmt.Errorf("%q is not a conforming file name", bn)
 	}
-	cleanFilename := util.CleanFileName(bn)
-	return cleanFilename, nil
+	return util.CleanFileName(bn), nil
 }
 
 func (c *controller) dataFromFile(
@@ -494,7 +493,7 @@ func (c *controller) dataFromFile(
 	rv csaf.RemoteValidator,
 ) ([]byte, any, *csaf.AdvisorySummary, string, error) {
 
-	cleanFilename, err := cleanupFilename(hdr)
+	cleanFilename, err := cleanupFilename(hdr.Name)
 	if err != nil {
 		return nil, nil, nil, "", err
 	}
