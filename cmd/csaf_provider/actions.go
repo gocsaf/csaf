@@ -51,27 +51,28 @@ type (
 // set the upload limit size of the file and the refines
 // the filename. It returns the filename, file content in a buffer of bytes
 // and an error.
-func (c *controller) loadCSAF(r *http.Request) (string, []byte, error) {
+func (c *controller) loadCSAF(r *http.Request) ([]byte, string, any, error) {
 	file, handler, err := r.FormFile("csaf")
 	if err != nil {
-		return "", nil, err
+		return nil, "", nil, err
 	}
 	defer file.Close()
-
 	// We reject everything which is not announced as JSON.
 	if handler.Header.Get("Content-Type") != "application/json" {
-		return "", nil, errors.New("expected content type 'application/json'")
+		return nil, "", nil, errors.New("expected content type 'application/json'")
 	}
-
 	if !util.ConformingFileName(handler.Filename) {
-		return "", nil, errors.New("given csaf filename is not conforming")
+		return nil, "", nil, errors.New("given csaf filename is not conforming")
 	}
-
-	var buf bytes.Buffer
-	if _, err := io.Copy(&buf, c.cfg.uploadLimiter(file)); err != nil {
-		return "", nil, err
+	var (
+		buf     bytes.Buffer
+		content any
+	)
+	tr := io.TeeReader(c.cfg.uploadLimiter(file), &buf)
+	if err := json.NewDecoder(tr).Decode(&content); err != nil {
+		return nil, "", nil, err
 	}
-	return util.CleanFileName(handler.Filename), buf.Bytes(), nil
+	return buf.Bytes(), util.CleanFileName(handler.Filename), content, nil
 }
 
 type (
@@ -283,13 +284,8 @@ func (c *controller) create(*http.Request) (any, error) {
 
 func (c *controller) upload(r *http.Request) (any, error) {
 
-	newCSAF, data, err := c.loadCSAF(r)
+	data, newCSAF, content, err := c.loadCSAF(r)
 	if err != nil {
-		return nil, err
-	}
-
-	var content any
-	if err := json.Unmarshal(data, &content); err != nil {
 		return nil, err
 	}
 
@@ -481,13 +477,13 @@ func cleanupFilename(name string) (string, error) {
 }
 
 func (c *controller) dataFromFile(
-	hdr *tar.Header,
-	tr *tar.Reader,
+	name string,
+	tr io.Reader,
 	pe *util.PathEval,
 	rv csaf.RemoteValidator,
 ) ([]byte, any, *csaf.AdvisorySummary, string, error) {
 
-	cleanFilename, err := cleanupFilename(hdr.Name)
+	cleanFilename, err := cleanupFilename(name)
 	if err != nil {
 		return nil, nil, nil, "", err
 	}
@@ -555,7 +551,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 	}
 
 	// If the request meta data contains no TLP we Extract it from the first document.
-	data, content, ex, cleanFilename, err := c.dataFromFile(hdr, tarReader, pe, rv)
+	data, content, ex, cleanFilename, err := c.dataFromFile(hdr.Name, tarReader, pe, rv)
 	if err != nil {
 		return nil, err
 	}
@@ -591,7 +587,8 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 			var warns warnings
 
 			if len(result.FileResults) > 0 {
-				data, content, ex, cleanFilename, err = c.dataFromFile(hdr, tarReader, pe, rv)
+				data, content, ex, cleanFilename, err = c.dataFromFile(
+					hdr.Name, tarReader, pe, rv)
 				if errors.Is(err, io.EOF) {
 					break
 				}
@@ -615,7 +612,9 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 					return fmt.Errorf(
 						"valid TLP label missing in ID %s (found '%s')", ex.ID, t)
 				} else if docTLP != t {
-					return fmt.Errorf("ID %s does not have correct TLP (wanted: %s, got: %s)", ex.ID, t, docTLP)
+					return fmt.Errorf(
+						"ID %s does not have correct TLP (wanted: %s, got: %s)",
+						ex.ID, t, docTLP)
 				}
 			}
 
@@ -698,6 +697,8 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 				Warnings:    warns,
 			}
 			result.FileResults = append(result.FileResults, fileResult)
+			// Force loading next advisory.
+			hdr = nil
 		}
 
 		if err := finalizeROLIE(rolie, feed); err != nil {
