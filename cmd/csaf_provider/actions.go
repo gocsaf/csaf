@@ -697,8 +697,10 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 				Warnings:    warns,
 			}
 			result.FileResults = append(result.FileResults, fileResult)
-			// Force loading next advisory.
-			hdr = nil
+			// Force loading next advisory only if there was a signature.
+			if len(signature) > 0 {
+				hdr = nil
+			}
 		}
 
 		if err := finalizeROLIE(rolie, feed); err != nil {
