@@ -719,9 +719,5 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 		return nil
 	}
 
-	if err := doTransaction(c.cfg, t, transaction); err != nil {
-		return &result, err
-	}
-
-	return &result, nil
+	return &result, doTransaction(c.cfg, t, transaction)
 }
