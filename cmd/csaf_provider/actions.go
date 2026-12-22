@@ -576,8 +576,6 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 	ts := string(t)
 	feedName := "csaf-feed-tlp-" + ts + ".json"
 
-	index := 0
-
 	transaction := func(folder string, pmd *csaf.ProviderMetadata) error {
 		feed := filepath.Join(folder, feedName)
 		rolie, err := c.getROLIE(t, feedName, feed)
@@ -599,7 +597,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 
 			var warns warnings
 
-			if index > 0 {
+			if len(result.FileResults) > 0 {
 				data, content, ex, cleanFilename, err = c.dataFromFile(hdr, tarReader, pe, rv)
 				if errors.Is(err, io.EOF) {
 					break
@@ -618,7 +616,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 			dynamicCategories := c.getDynamicCategories(content, pe)
 
 			// Extract real TLP from document.
-			if index > 0 {
+			if len(result.FileResults) > 0 {
 				docTLP := tlp(strings.ToLower(ex.TLPLabel))
 				if !docTLP.valid() || t == tlpCSAF {
 					return fmt.Errorf(
@@ -685,7 +683,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 				return err
 			}
 
-			if index == 0 {
+			if len(result.FileResults) == 0 {
 				fingerprint := strings.ToUpper(key.GetFingerprint())
 				pmd.SetPGP(fingerprint, c.cfg.openPGPPublicURL(fingerprint))
 
@@ -707,7 +705,6 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 				Warnings:    warns,
 			}
 			result.FileResults = append(result.FileResults, fileResult)
-			index++
 		}
 
 		if err := finalizeROLIE(rolie, feed); err != nil {
