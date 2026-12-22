@@ -19,6 +19,11 @@ and its [errata](https://docs.oasis-open.org/csaf/csaf/v2.0/csaf-v2.0.html))
 **trusted provider**, checker, aggregator and **downloader**.
 Includes an uploader command line tool for the trusted provider.
 
+> [!NOTICE]
+> A version v4 has been released. This is the long-term supported version for CSAF 2.0.
+> It contains small corrections to the model that were found in v3.
+> For a migration guide from v3 to v4 see [here](./docs/migration_v3_v4.md).
+
 Powers
 [ISDuBA](https://github.com/ISDuBA/ISDuBA),
 [Online CSAF Provider Check](https://check.provider.csaf.dev/)
