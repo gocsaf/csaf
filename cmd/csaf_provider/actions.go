@@ -467,52 +467,34 @@ func (c *controller) readMetadata(tr *tar.Reader) (*UploadMetadata, error) {
 
 // readSignature reads the signature of a CSAF file from a tar stream
 func (c *controller) readSignature(tr *tar.Reader) ([]byte, error) {
-	_, err := tr.Next()
-	if errors.Is(err, io.EOF) {
-		if c.cfg.UploadSignature {
-			return nil, fmt.Errorf("signature is missing: %w", err)
-		}
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("extracting header of signature file failed: %w", err)
-	}
-	signature, err := io.ReadAll(c.cfg.uploadLimiter(tr))
-	if err != nil {
-		return nil, err
-	}
-	return signature, nil
+	return io.ReadAll(c.cfg.uploadLimiter(tr))
 }
 
 // cleanupFilename transforms the filename from the header of a file from a tar stream and
 // checks if it is valid.
-func cleanupFilename(tr *tar.Reader) (*tar.Header, string, error) {
+func cleanupFilename(hdr *tar.Header) (string, error) {
 	// Get header of document file
-	header, err := tr.Next()
-	if err != nil {
-		return nil, "", err
-	}
-
-	bn := filepath.Base(header.Name)
+	bn := filepath.Base(hdr.Name)
 	if !util.ConformingFileName(bn) {
-		return nil, "", fmt.Errorf("%q is not a conforming file name", bn)
+		return "", fmt.Errorf("%q is not a conforming file name", bn)
 	}
-
 	cleanFilename := util.CleanFileName(bn)
-	return header, cleanFilename, nil
+	return cleanFilename, nil
 }
 
 func (c *controller) dataFromFile(
+	hdr *tar.Header,
 	tr *tar.Reader,
 	pe *util.PathEval,
 	rv csaf.RemoteValidator,
 ) ([]byte, any, *csaf.AdvisorySummary, string, error) {
-	header, cleanFilename, err := cleanupFilename(tr)
+
+	cleanFilename, err := cleanupFilename(hdr)
 	if err != nil {
 		return nil, nil, nil, "", err
 	}
 
-	data, content, err := c.readFile(tr, header.Name)
+	data, content, err := c.readFile(tr, hdr.Name)
 	if err != nil {
 		return nil, nil, nil, "", err
 	}
@@ -569,11 +551,13 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 		}
 	}
 
-	// If the request meta data contains no TLP we Extract it from the first document.
-	data, content, ex, cleanFilename, err := c.dataFromFile(tarReader, pe, rv)
+	hdr, err := tarReader.Next()
 	if errors.Is(err, io.EOF) {
 		return nil, errors.New("request contains no files")
 	}
+
+	// If the request meta data contains no TLP we Extract it from the first document.
+	data, content, ex, cleanFilename, err := c.dataFromFile(hdr, tarReader, pe, rv)
 	if err != nil {
 		return nil, err
 	}
@@ -596,12 +580,23 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 			return err
 		}
 
-		for {
+		var hdr *tar.Header
+		for stop := false; !stop; {
+			if hdr == nil {
+				hdr, err = tarReader.Next()
+				if err != nil {
+					if errors.Is(err, io.EOF) {
+						break
+					}
+					return fmt.Errorf("reading header from tar failed: %w", err)
+				}
+			}
+
 			var warnings []string
 			warn := func(msg string) { warnings = append(warnings, msg) }
 
 			if index > 0 {
-				data, content, ex, cleanFilename, err = c.dataFromFile(tarReader, pe, rv)
+				data, content, ex, cleanFilename, err = c.dataFromFile(hdr, tarReader, pe, rv)
 				if errors.Is(err, io.EOF) {
 					break
 				}
@@ -629,9 +624,26 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 				}
 			}
 
-			signature, err := c.readSignature(tarReader)
-			if err != nil {
-				return err
+			var signature []byte
+
+			// Check if we have a signature
+			switch hdr, err = tarReader.Next(); {
+			case err != nil:
+				if !errors.Is(err, io.EOF) {
+					return err
+				}
+				// No more files
+				if c.cfg.UploadSignature {
+					return errors.New("missing signature")
+				}
+				hdr, stop = nil, true
+			case strings.EqualFold(filepath.Ext(hdr.Name), ".asc"):
+				// Fetch the signature
+				if signature, err = c.readSignature(tarReader); err != nil {
+					return err
+				}
+			case c.cfg.UploadSignature:
+				return errors.New("missing signature")
 			}
 
 			armored, key, err := c.handleSignature(plainSignaturePassphrase{
