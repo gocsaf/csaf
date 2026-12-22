@@ -15,16 +15,16 @@
 Tools and Go library for [CSAF](csaf.io).
 
 Implements a CSAF [v2.0](https://docs.oasis-open.org/csaf/csaf/v2.0/os/csaf-v2.0-os.html)
-and its [errata](https://docs.oasis-open.org/csaf/csaf/v2.0/csaf-v2.0.html))
+and its [errata](https://docs.oasis-open.org/csaf/csaf/v2.0/csaf-v2.0.html)
 **trusted provider**, checker, aggregator and **downloader**.
 Includes an uploader command line tool for the trusted provider.
 
 > [!NOTE]
-> Version v4 has been released. This is the long-term supported version for CSAF 2.0.
+> Version 4 is the long-term supported version for CSAF 2.0.
 > It contains small corrections to the model that were found in v3.
 > For a migration guide from v3 to v4 see [here](./docs/migration_v3_v4.md).
 >
-> If you are interested in the work-in-progress support of the upcoming CSAF 2.1, look [here](https://github.com/gocsaf/csaf/tree/v5).
+> If you are interested in the work-in-progress support for the upcoming CSAF 2.1, look [here](https://github.com/gocsaf/csaf/tree/v5).
 
 Powers
 [ISDuBA](https://github.com/ISDuBA/ISDuBA),
