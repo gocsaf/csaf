@@ -429,22 +429,16 @@ type UploadMetadata struct {
 	TLP        string `json:"tlp,omitempty"`
 }
 
-func (c *controller) readFile(tr *tar.Reader, filename string) ([]byte, any, error) {
-	data, err := io.ReadAll(c.cfg.uploadLimiter(tr))
-	if err != nil {
-		return nil, nil, fmt.Errorf("cannot read content of file %v: %w", filename, err)
-	}
-
-	var buf bytes.Buffer
-	if _, err := io.Copy(&buf, c.cfg.uploadLimiter(bytes.NewReader(data))); err != nil {
+func readFile(r io.Reader) ([]byte, any, error) {
+	var (
+		content any
+		data    bytes.Buffer
+	)
+	tr := io.TeeReader(r, &data)
+	if err := json.NewDecoder(tr).Decode(&content); err != nil {
 		return nil, nil, err
 	}
-
-	var content any
-	if err := json.Unmarshal(data, &content); err != nil {
-		return nil, nil, err
-	}
-	return data, content, nil
+	return data.Bytes(), content, nil
 }
 
 // readMetadata reads the first file of a tar stream of a bulk request to receive the meta data
@@ -498,7 +492,7 @@ func (c *controller) dataFromFile(
 		return nil, nil, nil, "", err
 	}
 
-	data, content, err := c.readFile(tr, hdr.Name)
+	data, content, err := readFile(c.cfg.uploadLimiter(tr))
 	if err != nil {
 		return nil, nil, nil, "", err
 	}
