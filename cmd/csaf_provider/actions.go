@@ -261,6 +261,12 @@ func (c *controller) createYearlySubfolder(folder string, year string) (string, 
 	return subDir, nil
 }
 
+type warnings []string
+
+func (w *warnings) warn(msg string) {
+	*w = append(*w, msg)
+}
+
 // create calls the "ensureFolders" functions to create the directories and files.
 // It returns a struct by success, otherwise an error.
 func (c *controller) create(*http.Request) (any, error) {
@@ -333,8 +339,7 @@ func (c *controller) upload(r *http.Request) (any, error) {
 		return nil, err
 	}
 
-	var warnings []string
-	warn := func(msg string) { warnings = append(warnings, msg) }
+	var warns warnings
 
 	transaction := func(folder string, pmd *csaf.ProviderMetadata) error {
 		// extend the ROLIE feed.
@@ -388,13 +393,13 @@ func (c *controller) upload(r *http.Request) (any, error) {
 		// Take over publisher
 		switch {
 		case pmd.Publisher == nil:
-			warn("Publisher in provider metadata is not initialized. Forgot to configure?")
+			warns.warn("Publisher in provider metadata is not initialized. Forgot to configure?")
 			if c.cfg.DynamicProviderMetaData {
-				warn("Taking publisher from CSAF")
+				warns.warn("Taking publisher from CSAF")
 				pmd.Publisher = ex.Publisher
 			}
 		case !pmd.Publisher.Equals(ex.Publisher):
-			warn("Publishers in provider metadata and CSAF do not match.")
+			warns.warn("Publishers in provider metadata and CSAF do not match.")
 		}
 
 		fingerprint := strings.ToUpper(key.GetFingerprint())
@@ -410,7 +415,7 @@ func (c *controller) upload(r *http.Request) (any, error) {
 	fileResult := FileResult{
 		Name:        newCSAF,
 		ReleaseDate: ex.CurrentReleaseDate.Format(dateFormat),
-		Warnings:    warnings,
+		Warnings:    warns,
 	}
 	result := Result{
 		FileResults: []FileResult{fileResult},
@@ -592,8 +597,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 				}
 			}
 
-			var warnings []string
-			warn := func(msg string) { warnings = append(warnings, msg) }
+			var warns warnings
 
 			if index > 0 {
 				data, content, ex, cleanFilename, err = c.dataFromFile(hdr, tarReader, pe, rv)
@@ -686,21 +690,21 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 				pmd.SetPGP(fingerprint, c.cfg.openPGPPublicURL(fingerprint))
 
 				if pmd.Publisher == nil {
-					warn("Publisher in provider metadata is not initialized. Forgot to configure?")
+					warns.warn("Publisher in provider metadata is not initialized. Forgot to configure?")
 					// Take over publisher
 					if c.cfg.DynamicProviderMetaData {
-						warn("Taking publisher from CSAF")
+						warns.warn("Taking publisher from CSAF")
 						pmd.Publisher = ex.Publisher
 					}
 				}
 			} else if !pmd.Publisher.Equals(ex.Publisher) {
-				warn("Publishers in provider metadata and CSAF do not match.")
+				warns.warn("Publishers in provider metadata and CSAF do not match.")
 			}
 
 			fileResult := FileResult{
 				Name:        cleanFilename,
 				ReleaseDate: ex.CurrentReleaseDate.Format(dateFormat),
-				Warnings:    warnings,
+				Warnings:    warns,
 			}
 			result.FileResults = append(result.FileResults, fileResult)
 			index++
