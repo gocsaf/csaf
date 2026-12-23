@@ -9,17 +9,22 @@
 package main
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"iter"
 	"log"
-	"mime/multipart"
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"time"
@@ -27,7 +32,6 @@ import (
 	"github.com/ProtonMail/gopenpgp/v2/armor"
 	"github.com/ProtonMail/gopenpgp/v2/constants"
 	"github.com/ProtonMail/gopenpgp/v2/crypto"
-
 	"github.com/gocsaf/csaf/v3/csaf"
 	"github.com/gocsaf/csaf/v3/internal/misc"
 	"github.com/gocsaf/csaf/v3/util"
@@ -71,8 +75,12 @@ func writeStrings(header string, messages []string) {
 
 // create sends an request to create the initial files and directories
 // on the server. It prints the response messages.
-func (p *processor) create() error {
-	req, err := http.NewRequest(http.MethodGet, p.cfg.URL+"/api/create", nil)
+func (p *processor) create(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		p.cfg.URL+"/api/create",
+		nil)
 	if err != nil {
 		return err
 	}
@@ -107,166 +115,321 @@ func (p *processor) create() error {
 	return createError
 }
 
-// uploadRequest creates the request for uploading a csaf document by passing the filename.
-// According to the flags values the multipart sections of the request are established.
-// It returns the created http request.
-func (p *processor) uploadRequest(filename string) (*http.Request, error) {
-	data, err := os.ReadFile(filename)
+// checkFile runs validations if enabled in the config file
+func (p *processor) checkFile(
+	eval *util.PathEval,
+	filename string,
+	data []byte,
+) error {
+	if p.cfg.NoSchemaCheck {
+		return nil
+	}
+	var doc any
+	if err := misc.StrictJSONParse(bytes.NewReader(data), &doc); err != nil {
+		return err
+	}
+	errs, err := csaf.ValidateCSAF(doc)
 	if err != nil {
-		return nil, err
+		return err
+	}
+	if len(errs) > 0 {
+		writeStrings("Errors:", errs)
+		return errors.New("local schema check failed")
 	}
 
-	if !p.cfg.NoSchemaCheck {
-		var doc any
-		if err := misc.StrictJSONParse(bytes.NewReader(data), &doc); err != nil {
-			return nil, err
-		}
-		errs, err := csaf.ValidateCSAF(doc)
-		if err != nil {
-			return nil, err
-		}
-		if len(errs) > 0 {
-			writeStrings("Errors:", errs)
-			return nil, errors.New("local schema check failed")
-		}
-
-		eval := util.NewPathEval()
-		if err := util.IDMatchesFilename(eval, doc, filepath.Base(filename)); err != nil {
-			return nil, err
-		}
+	if err := util.IDMatchesFilename(eval, doc, filepath.Base(filename)); err != nil {
+		return err
 	}
+	return nil
+}
 
-	body := new(bytes.Buffer)
-	writer := multipart.NewWriter(body)
-
-	// As the csaf_provider only accepts uploads with mime type
-	// "application/json" we have to set this.
-	part, err := misc.CreateFormFile(
-		writer, "csaf", filepath.Base(filename), "application/json")
-	if err != nil {
-		return nil, err
-	}
-
-	if _, err := part.Write(data); err != nil {
-		return nil, err
-	}
-
-	if err := writer.WriteField("tlp", p.cfg.TLP); err != nil {
-		return nil, err
-	}
-
-	if p.cfg.keyRing == nil && p.cfg.Passphrase != nil {
-		if err := writer.WriteField("passphrase", *p.cfg.Passphrase); err != nil {
-			return nil, err
-		}
-	}
-
+// createSignature creates a signature if keyring or SigningTool are added in the config
+// or if ExternalSigned is set to true in the config.
+func (p *processor) createSignature(filename string, data []byte) (string, error) {
 	if p.cfg.keyRing != nil {
 		sig, err := p.cfg.keyRing.SignDetached(crypto.NewPlainMessage(data))
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		armored, err := armor.ArmorWithTypeAndCustomHeaders(
 			sig.Data, constants.PGPSignatureHeader, "", "")
 		if err != nil {
-			return nil, err
+			return "", err
 		}
-		if err := writer.WriteField("signature", armored); err != nil {
-			return nil, err
-		}
+		return armored, nil
 	}
 
 	switch {
 	case p.cfg.SigningTool != "":
 		signature, err := p.signExternally(data)
 		if err != nil {
-			return nil, err
+			return "", err
 		}
-		if err := writer.WriteField("signature", signature); err != nil {
-			return nil, err
-		}
+		return signature, nil
 
 	case p.cfg.ExternalSigned:
 		signature, err := os.ReadFile(filename + ".asc")
 		if err != nil {
-			return nil, err
+			return "", err
 		}
-		if err := writer.WriteField("signature", string(signature)); err != nil {
-			return nil, err
+		return string(signature), nil
+	}
+	return "", nil
+}
+
+type uploadMetadata struct {
+	Passphrase string `json:"passphrase,omitempty"`
+	TLP        string `json:"tlp,omitempty"`
+}
+
+func (p *processor) createMetadata() ([]byte, error) {
+	var metadata uploadMetadata
+	metadata.TLP = p.cfg.TLP
+	if p.cfg.keyRing == nil && p.cfg.Passphrase != nil {
+		metadata.Passphrase = *p.cfg.Passphrase
+	}
+	return json.Marshal(metadata)
+}
+
+type pathDirEntry struct {
+	path  string
+	entry fs.DirEntry
+}
+
+type walker struct {
+	files []string
+	err   error
+}
+
+func (w *walker) walk() iter.Seq[pathDirEntry] {
+	stop := errors.New("stop")
+	return func(yield func(pathDirEntry) bool) {
+		walk := func(path string, dirEntry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !dirEntry.Type().IsRegular() {
+				return nil
+			}
+			if !strings.EqualFold(filepath.Ext(dirEntry.Name()), ".json") {
+				return nil
+			}
+			if !yield(pathDirEntry{
+				path:  path,
+				entry: dirEntry,
+			}) {
+				return stop
+			}
+			return nil
+		}
+		for _, file := range w.files {
+			if err := filepath.WalkDir(file, walk); err != nil {
+				if err != stop {
+					w.err = err
+				}
+				return
+			}
 		}
 	}
+}
 
-	if err := writer.Close(); err != nil {
-		return nil, err
+type streamWriter interface {
+	io.WriteCloser
+	CloseWithError(error) error
+}
+
+func (p *processor) streamFiles(
+	ctx context.Context,
+	files []string,
+	metadata []byte,
+	stream streamWriter,
+) (retErr error) {
+	var (
+		gzipWriter = gzip.NewWriter(stream)
+		tarWriter  = tar.NewWriter(gzipWriter)
+	)
+	defer func() {
+		retErr = errors.Join(retErr, stream.CloseWithError(errors.Join(
+			tarWriter.Close(),
+			gzipWriter.Close())))
+	}()
+
+	header := &tar.Header{
+		Name: "metadata",
+		Size: int64(len(metadata)),
 	}
 
-	req, err := http.NewRequest(http.MethodPost, p.cfg.URL+"/api/upload", body)
+	if err := tarWriter.WriteHeader(header); err != nil {
+		return fmt.Errorf(
+			"failed to write metadata header to tar writer %w", err)
+	}
+
+	if _, err := tarWriter.Write(metadata); err != nil {
+		return fmt.Errorf(
+			"failed to write metadata to tar writer %w", err)
+	}
+
+	eval := util.NewPathEval()
+
+	w := walker{files: files}
+
+	for pde := range w.walk() {
+		select {
+		case <-ctx.Done():
+			return errors.New("canceled")
+		default:
+		}
+		// Check file name
+		if !util.ConformingFileName(pde.entry.Name()) {
+			return fmt.Errorf("%q is not a conforming file name", pde.entry.Name())
+		}
+
+		fileContent, err := os.ReadFile(pde.path)
+		if err != nil {
+			return fmt.Errorf("could not read file %w", err)
+		}
+
+		if err = p.checkFile(eval, pde.path, fileContent); err != nil {
+			return fmt.Errorf("failed to check file %w", err)
+		}
+
+		fi, err := pde.entry.Info()
+		if err != nil {
+			return fmt.Errorf("cannot stat file %w", err)
+		}
+
+		header := &tar.Header{
+			Name:    pde.entry.Name(),
+			Size:    fi.Size(),
+			Mode:    int64(fi.Mode()),
+			ModTime: fi.ModTime(),
+		}
+		if err := tarWriter.WriteHeader(header); err != nil {
+			return fmt.Errorf("failed to write file header to tar writer %w", err)
+		}
+
+		if _, err := tarWriter.Write(fileContent); err != nil {
+			return fmt.Errorf("failed to write file to tar writer %w", err)
+		}
+
+		signature, err := p.createSignature(pde.path, fileContent)
+		if err != nil {
+			return fmt.Errorf("failed to create signature %w", err)
+		}
+		if signature != "" {
+			header := &tar.Header{
+				Name: pde.path + ".asc",
+				Size: int64(len(signature)),
+			}
+			if err := tarWriter.WriteHeader(header); err != nil {
+				return fmt.Errorf(
+					"failed to write signature header to tar writer %w", err)
+			}
+			if _, err := io.WriteString(tarWriter, signature); err != nil {
+				return fmt.Errorf("failed to write signature to tar writer %w", err)
+			}
+		}
+	} // for all files
+	return w.err
+}
+
+// process attemps to upload files to the server via tar stream.
+// It prints the response messages.
+func (p *processor) process(ctx context.Context, files []string) error {
+
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	pr, pw := io.Pipe()
+	metadata, err := p.createMetadata()
 	if err != nil {
-		return nil, err
+		log.Printf("failed to create metadata %v", err)
+		return err
+	}
+
+	streamErr := make(chan error, 1)
+
+	go func() {
+		defer close(streamErr)
+		streamErr <- p.streamFiles(cctx, files, metadata, pw)
+	}()
+
+	errorf := func(format string, a ...any) error {
+		cancel()
+		return fmt.Errorf(format, a...)
+	}
+
+	req, err := http.NewRequestWithContext(
+		cctx,
+		"POST",
+		p.cfg.URL+"/api/bulk_upload",
+		pr)
+	if err != nil {
+		return errors.Join(
+			errorf("failed to create request %w", err),
+			<-streamErr)
 	}
 
 	req.Header.Set("X-CSAF-PROVIDER-AUTH", p.cfg.cachedAuth)
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-
-	return req, nil
-}
-
-// process attemps to upload a file to the server.
-// It prints the response messages.
-func (p *processor) process(filename string) error {
-
-	if bn := filepath.Base(filename); !util.ConformingFileName(bn) {
-		return fmt.Errorf("%q is not a conforming file name", bn)
-	}
-
-	req, err := p.uploadRequest(filename)
-	if err != nil {
-		return err
-	}
+	req.Header.Set("Content-Type", "application/gzip")
 
 	resp, err := p.httpClient().Do(req)
 	if err != nil {
-		return err
+		return errors.Join(
+			errorf("failed to send request %w", err),
+			<-streamErr)
 	}
 	defer resp.Body.Close()
 
 	var uploadErr error
 	if resp.StatusCode != http.StatusOK {
-		uploadErr = fmt.Errorf("upload failed: %s", resp.Status)
-		fmt.Printf("HTTPS %s\n", uploadErr)
+		uploadErr = errorf("upload failed: %s", resp.Status)
 	}
 
 	// We expect a JSON answer so all other is not valid.
 	if !strings.Contains(resp.Header.Get("Content-Type"), "application/json") {
 		var sb strings.Builder
 		if _, err := io.Copy(&sb, resp.Body); err != nil {
-			return fmt.Errorf("reading non-JSON reply from server failed: %v", err)
+			return errors.Join(
+				errorf("reading non-JSON reply from server failed: %w", err),
+				<-streamErr)
 		}
-		return fmt.Errorf("non-JSON reply from server: %v", sb.String())
+		return errors.Join(
+			errorf("non-JSON reply from server: %v", sb.String()),
+			uploadErr,
+			<-streamErr)
 	}
 
-	var result struct {
+	return errors.Join(
+		dumpUploadResults(resp.Body),
+		uploadErr,
+		<-streamErr)
+}
+
+func dumpUploadResults(r io.Reader) error {
+	type FileResult struct {
 		Name        string   `json:"name"`
 		ReleaseDate string   `json:"release_date"`
 		Warnings    []string `json:"warnings"`
-		Errors      []string `json:"errors"`
 	}
-
-	if err := misc.StrictJSONParse(resp.Body, &result); err != nil {
+	var result struct {
+		FileResults []FileResult `json:"file_results"`
+		Errors      []string     `json:"errors"`
+	}
+	if err := misc.StrictJSONParse(r, &result); err != nil {
 		return err
 	}
-
-	if result.Name != "" {
-		fmt.Printf("Name: %s\n", result.Name)
+	for _, result := range result.FileResults {
+		if result.Name != "" {
+			fmt.Printf("Name: %s\n", result.Name)
+		}
+		if result.ReleaseDate != "" {
+			fmt.Printf("Release date: %s\n", result.ReleaseDate)
+		}
+		writeStrings("Warnings:", result.Warnings)
 	}
-	if result.ReleaseDate != "" {
-		fmt.Printf("Release date: %s\n", result.ReleaseDate)
-	}
-
-	writeStrings("Warnings:", result.Warnings)
 	writeStrings("Errors:", result.Errors)
-
-	return uploadErr
+	return nil
 }
 
 func (p *processor) signExternally(data []byte) (string, error) {
@@ -297,8 +460,13 @@ func (p *processor) signExternally(data []byte) (string, error) {
 
 func (p *processor) run(args []string) error {
 
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
+	defer stop()
+
 	if p.cfg.Action == "create" {
-		if err := p.create(); err != nil {
+		if err := p.create(ctx); err != nil {
 			return err
 		}
 	}
@@ -307,10 +475,9 @@ func (p *processor) run(args []string) error {
 		log.Println("No CSAF files given.")
 	}
 
-	for _, arg := range args {
-		if err := p.process(arg); err != nil {
-			return fmt.Errorf("processing %q failed: %v", arg, err)
-		}
+	if err := p.process(ctx, args); err != nil {
+		log.Println("process returned err")
+		return err
 	}
 
 	return nil
