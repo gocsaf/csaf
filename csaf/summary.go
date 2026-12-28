@@ -11,7 +11,7 @@ package csaf
 import (
 	"time"
 
-	"github.com/csaf-poc/csaf_distribution/util"
+	"github.com/gocsaf/csaf/util"
 )
 
 const (

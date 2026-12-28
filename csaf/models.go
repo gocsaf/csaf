@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/csaf-poc/csaf_distribution/util"
+	"github.com/gocsaf/csaf/util"
 )
 
 // TLPLabel is the traffic light policy of the CSAF.

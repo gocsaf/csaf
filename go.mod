@@ -1,4 +1,4 @@
-module github.com/csaf-poc/csaf_distribution
+module github.com/gocsaf/csaf
 
 go 1.17
 

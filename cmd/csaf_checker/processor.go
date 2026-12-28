@@ -32,8 +32,8 @@ import (
 	"github.com/ProtonMail/gopenpgp/v2/crypto"
 	"golang.org/x/time/rate"
 
-	"github.com/csaf-poc/csaf_distribution/csaf"
-	"github.com/csaf-poc/csaf_distribution/util"
+	"github.com/gocsaf/csaf/csaf"
+	"github.com/gocsaf/csaf/util"
 )
 
 // topicMessages stores the collected topicMessages for a specific topic.

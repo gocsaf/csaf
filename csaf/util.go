@@ -19,7 +19,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/csaf-poc/csaf_distribution/util"
+	"github.com/gocsaf/csaf/util"
 )
 
 // LoadedProviderMetadata represents a loaded provider metadata.

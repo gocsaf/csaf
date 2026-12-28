@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/csaf-poc/csaf_distribution/csaf"
-	"github.com/csaf-poc/csaf_distribution/util"
+	"github.com/gocsaf/csaf/csaf"
+	"github.com/gocsaf/csaf/util"
 )
 
 // mergeCategories merges the given categories into the old ones.

@@ -13,7 +13,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/csaf-poc/csaf_distribution/util"
+	"github.com/gocsaf/csaf/util"
 	"github.com/jessevdk/go-flags"
 )
 
