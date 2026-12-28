@@ -51,3 +51,7 @@ func run() error {
 
 	return cgi.Serve(pim)
 }
+
+func route(*http.Request) string {
+	return os.Getenv("PATH_INFO")
+}

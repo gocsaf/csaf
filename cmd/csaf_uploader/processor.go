@@ -76,10 +76,11 @@ func writeStrings(header string, messages []string) {
 // create sends an request to create the initial files and directories
 // on the server. It prints the response messages.
 func (p *processor) create(ctx context.Context) error {
+	createURL := strings.TrimRight(p.cfg.URL, "/") + "/api/create"
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodGet,
-		p.cfg.URL+"/api/create",
+		createURL,
 		nil)
 	if err != nil {
 		return err
@@ -337,6 +338,10 @@ func (p *processor) streamFiles(
 // It prints the response messages.
 func (p *processor) process(ctx context.Context, files []string) error {
 
+	if len(files) == 0 {
+		return nil
+	}
+
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -359,10 +364,11 @@ func (p *processor) process(ctx context.Context, files []string) error {
 		return fmt.Errorf(format, a...)
 	}
 
+	bulkUploadURL := strings.TrimRight(p.cfg.URL, "/") + "/api/bulk_upload"
 	req, err := http.NewRequestWithContext(
 		cctx,
 		"POST",
-		p.cfg.URL+"/api/bulk_upload",
+		bulkUploadURL,
 		pr)
 	if err != nil {
 		return errors.Join(

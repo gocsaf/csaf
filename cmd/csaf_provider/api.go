@@ -40,3 +40,7 @@ func run() error {
 	c.bindAPI(pim, noAuth)
 	return http.ListenAndServe(net.JoinHostPort(host, port), pim)
 }
+
+func route(req *http.Request) string {
+	return req.URL.Path
+}
