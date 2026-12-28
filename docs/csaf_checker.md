@@ -48,7 +48,7 @@ The checker result is a success if no checks resulted in type 2, and a failure o
 
 The `role` given in the `provider-metadata.json` is not
 yet considered to change the overall result,
-see https://github.com/csaf-poc/csaf_distribution/issues/221 .
+see https://github.com/gocsaf/csaf/issues/221 .
 
 If a provider hosts one or more advisories with a TLP level of AMBER or RED, then these advisories must be access protected.
 To check these advisories, authorization can be given via custom headers or certificates.

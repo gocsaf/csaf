@@ -15,8 +15,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/csaf-poc/csaf_distribution/v2/csaf"
-	"github.com/csaf-poc/csaf_distribution/v2/util"
+	"github.com/gocsaf/csaf/v2/csaf"
+	"github.com/gocsaf/csaf/v2/util"
 )
 
 // identifier consist of document/tracking/id and document/publisher/namespace,

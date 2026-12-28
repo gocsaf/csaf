@@ -17,7 +17,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/csaf-poc/csaf_distribution/v2/util"
+	"github.com/gocsaf/csaf/v2/util"
 )
 
 // ProviderMetadataLoader helps load provider-metadata.json from

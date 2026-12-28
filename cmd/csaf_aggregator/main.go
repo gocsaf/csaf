@@ -15,7 +15,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/csaf-poc/csaf_distribution/v2/util"
+	"github.com/gocsaf/csaf/v2/util"
 	"github.com/gofrs/flock"
 	"github.com/jessevdk/go-flags"
 )

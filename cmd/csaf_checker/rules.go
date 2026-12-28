@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/csaf-poc/csaf_distribution/v2/csaf"
+	"github.com/gocsaf/csaf/v2/csaf"
 )
 
 type ruleCondition int

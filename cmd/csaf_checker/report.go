@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/csaf-poc/csaf_distribution/v2/csaf"
+	"github.com/gocsaf/csaf/v2/csaf"
 )
 
 // MessageType is the kind of the message.
