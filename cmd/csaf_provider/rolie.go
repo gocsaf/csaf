@@ -67,14 +67,18 @@ func loadCategoryDocument(path string) (*csaf.ROLIECategoryDocument, error) {
 
 // getROLIE loads an existing rolie feed or creates a new one.
 func (c *controller) getROLIE(
-	t tlp, feedName string, feed string) (*csaf.ROLIEFeed, error) {
-	// Load the feed
-	ts := string(t)
+	t tlp,
+	feedName string,
+	feed string,
+) (*csaf.ROLIEFeed, error) {
 
 	rolie, err := loadROLIEFeed(feed)
 	if err != nil {
 		return nil, err
 	}
+
+	// Load the feed
+	ts := string(t)
 
 	feedURL := csaf.JSONURL(
 		c.cfg.CanonicalURLPrefix +

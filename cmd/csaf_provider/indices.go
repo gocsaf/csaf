@@ -25,10 +25,13 @@ import (
 	"github.com/gocsaf/csaf/v3/util"
 )
 
-type summaryPath struct {
-	Filename string
-	Summary  csaf.AdvisorySummary
-}
+type (
+	summaryPath struct {
+		Filename string
+		Summary  csaf.AdvisorySummary
+	}
+	summaryPaths []summaryPath
+)
 
 func (s *summaryPath) yearFilename() string {
 	return strconv.Itoa(s.Summary.InitialReleaseDate.Year()) + "/" + s.Filename

@@ -9,6 +9,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 
@@ -18,8 +19,7 @@ import (
 
 func doTransaction(
 	cfg *config,
-	t tlp,
-	fn func(string, *csaf.ProviderMetadata) error,
+	fn func(func(tlp) (string, error), *csaf.ProviderMetadata) error,
 ) error {
 
 	wellknown := filepath.Join(cfg.Web, ".well-known", "csaf")
@@ -42,29 +42,41 @@ func doTransaction(
 		return err
 	}
 
-	webTLP := filepath.Join(wellknown, string(t))
+	newFolders := map[tlp]string{}
 
-	oldDir, err := filepath.EvalSymlinks(webTLP)
-	if err != nil {
-		return err
+	newFolder := func(t tlp) (string, error) {
+		folder := newFolders[t]
+		if folder != "" {
+			return folder, nil
+		}
+		webTLP := filepath.Join(wellknown, string(t))
+		oldDir, err := filepath.EvalSymlinks(webTLP)
+		if err != nil {
+			return "", err
+		}
+		folderTLP := filepath.Join(cfg.Folder, string(t))
+		newDir, err := util.MakeUniqDir(folderTLP)
+		if err != nil {
+			return "", err
+		}
+		// Copy old content into new.
+		if err := util.DeepCopy(newDir, oldDir); err != nil {
+			os.RemoveAll(newDir)
+			return "", err
+		}
+		newFolders[t] = newDir
+		return newDir, nil
 	}
 
-	folderTLP := filepath.Join(cfg.Folder, string(t))
-
-	newDir, err := util.MakeUniqDir(folderTLP)
-	if err != nil {
-		return err
-	}
-
-	// Copy old content into new.
-	if err := util.DeepCopy(newDir, oldDir); err != nil {
-		os.RemoveAll(newDir)
-		return err
+	removeAllNewFolders := func() {
+		for _, path := range newFolders {
+			os.RemoveAll(path)
+		}
 	}
 
 	// Work with new folder.
-	if err := fn(newDir, pmd); err != nil {
-		os.RemoveAll(newDir)
+	if err := fn(newFolder, pmd); err != nil {
+		removeAllNewFolders()
 		return err
 	}
 
@@ -72,39 +84,49 @@ func doTransaction(
 	if cfg.DynamicProviderMetaData {
 		newMetaName, newMetaFile, err := util.MakeUniqFile(metadata)
 		if err != nil {
-			os.RemoveAll(newDir)
+			removeAllNewFolders()
 			return err
 		}
 
 		if _, err := pmd.WriteTo(newMetaFile); err != nil {
 			newMetaFile.Close()
 			os.Remove(newMetaName)
-			os.RemoveAll(newDir)
+			removeAllNewFolders()
 			return err
 		}
 
 		if err := newMetaFile.Close(); err != nil {
 			os.Remove(newMetaName)
-			os.RemoveAll(newDir)
+			removeAllNewFolders()
 			return err
 		}
 
 		if err := os.Rename(newMetaName, metadata); err != nil {
-			os.RemoveAll(newDir)
+			removeAllNewFolders()
 			return err
 		}
 	}
 
+	var errs []error
 	// Switch directories.
-	symlink := filepath.Join(newDir, string(t))
-	if err := os.Symlink(newDir, symlink); err != nil {
-		os.RemoveAll(newDir)
-		return err
+	for t, newDir := range newFolders {
+		symlink := filepath.Join(newDir, string(t))
+		if err := os.Symlink(newDir, symlink); err != nil {
+			removeAllNewFolders()
+			return err
+		}
+		webTLP := filepath.Join(wellknown, string(t))
+		if err := os.Rename(symlink, webTLP); err != nil {
+			removeAllNewFolders()
+			errs = append(errs, err)
+			continue
+		}
+		oldDir, err := filepath.EvalSymlinks(webTLP)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		errs = append(errs, os.RemoveAll(oldDir))
 	}
-	if err := os.Rename(symlink, webTLP); err != nil {
-		os.RemoveAll(newDir)
-		return err
-	}
-
-	return os.RemoveAll(oldDir)
+	return errors.Join(errs...)
 }

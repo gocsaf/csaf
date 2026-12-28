@@ -337,7 +337,14 @@ func (c *controller) upload(r *http.Request) (any, error) {
 
 	var warns warnings
 
-	transaction := func(folder string, pmd *csaf.ProviderMetadata) error {
+	transaction := func(
+		newFolder func(tlp) (string, error),
+		pmd *csaf.ProviderMetadata,
+	) error {
+		folder, err := newFolder(t)
+		if err != nil {
+			return err
+		}
 		// extend the ROLIE feed.
 		ts := string(t)
 		feedName := "csaf-feed-tlp-" + ts + ".json"
@@ -404,7 +411,7 @@ func (c *controller) upload(r *http.Request) (any, error) {
 		return nil
 	}
 
-	if err := doTransaction(c.cfg, t, transaction); err != nil {
+	if err := doTransaction(c.cfg, transaction); err != nil {
 		return nil, err
 	}
 
@@ -528,9 +535,8 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 		return nil, err
 	}
 	passphrase := metadata.Passphrase
-	t := tlp(strings.ToLower(metadata.TLP))
 
-	summaries := []summaryPath{}
+	summaries := map[string]summaryPaths{}
 	result := Result{}
 	pe := util.NewPathEval()
 
@@ -545,36 +551,16 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 		}
 	}
 
-	hdr, err := tarReader.Next()
-	if errors.Is(err, io.EOF) {
-		return nil, errors.New("request contains no files")
-	}
-
-	// If the request meta data contains no TLP we Extract it from the first document.
-	data, content, ex, cleanFilename, err := c.dataFromFile(hdr.Name, tarReader, pe, rv)
-	if err != nil {
-		return nil, err
-	}
-	if t == tlpCSAF {
-		if t = tlp(strings.ToLower(ex.TLPLabel)); !t.valid() || t == tlpCSAF {
-			return nil, fmt.Errorf(
-				"valid TLP label missing in first document (found '%s')", t)
-		}
-	}
-
-	ts := string(t)
-	feedName := "csaf-feed-tlp-" + ts + ".json"
-
-	transaction := func(folder string, pmd *csaf.ProviderMetadata) error {
-		feed := filepath.Join(folder, feedName)
-		rolie, err := c.getROLIE(t, feedName, feed)
-		if err != nil {
-			return err
-		}
+	transaction := func(
+		newFolder func(tlp) (string, error),
+		pmd *csaf.ProviderMetadata,
+	) error {
+		rolies := map[string]*csaf.ROLIEFeed{}
 
 		var hdr *tar.Header
 		for stop := false; !stop; {
 			if hdr == nil {
+				var err error
 				hdr, err = tarReader.Next()
 				if err != nil {
 					if errors.Is(err, io.EOF) {
@@ -583,40 +569,47 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 					return fmt.Errorf("reading header from tar failed: %w", err)
 				}
 			}
+			data, content, ex, cleanFilename, err := c.dataFromFile(
+				hdr.Name, tarReader, pe, rv)
+			if err != nil {
+				return fmt.Errorf("untaring %q failed: %w", hdr.Name, err)
+			}
 
-			var warns warnings
+			var (
+				ts = string(strings.ToLower(ex.TLPLabel))
+				t  = tlp(ts)
+			)
+			if !t.valid() || t == tlpCSAF {
+				return fmt.Errorf("invalid tlp label in %q", cleanFilename)
+			}
+			// A TLP was forced, so block mismatching ones from docs.
+			if metadata.TLP != string(tlpCSAF) && ts != metadata.TLP {
+				return fmt.Errorf("mismatching tlp label in %q", cleanFilename)
+			}
+			folder, err := newFolder(t)
+			if err != nil {
+				return err
+			}
+			feedName := "csaf-feed-tlp-" + ts + ".json"
+			feed := filepath.Join(folder, feedName)
 
-			if len(result.FileResults) > 0 {
-				data, content, ex, cleanFilename, err = c.dataFromFile(
-					hdr.Name, tarReader, pe, rv)
-				if errors.Is(err, io.EOF) {
-					break
-				}
-				if err != nil {
-					return err
+			// Load the ROLIE feed.
+			rolie := rolies[feed]
+			if rolie == nil { // we have not loaded it, yet
+				if rolie, err = c.getROLIE(t, feedName, feed); err != nil {
+					return fmt.Errorf("loading rolie failed: %w", err)
 				}
 			}
 
-			summaries = append(summaries, summaryPath{
+			var warns warnings
+
+			summaries[ex.TLPLabel] = append(summaries[ex.TLPLabel], summaryPath{
 				Filename: cleanFilename,
 				Summary:  *ex,
 			})
 
 			// Check if we have to search for dynamic categories.
 			dynamicCategories := c.getDynamicCategories(content, pe)
-
-			// Extract real TLP from document.
-			if len(result.FileResults) > 0 {
-				docTLP := tlp(strings.ToLower(ex.TLPLabel))
-				if !docTLP.valid() || t == tlpCSAF {
-					return fmt.Errorf(
-						"valid TLP label missing in ID %s (found '%s')", ex.ID, t)
-				} else if docTLP != t {
-					return fmt.Errorf(
-						"ID %s does not have correct TLP (wanted: %s, got: %s)",
-						ex.ID, t, docTLP)
-				}
-			}
 
 			var signature []byte
 
@@ -701,20 +694,28 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 			if len(signature) > 0 {
 				hdr = nil
 			}
-		}
+		} // for all advisories in stream.
 
-		if err := finalizeROLIE(rolie, feed); err != nil {
-			return err
+		for feed, rolie := range rolies {
+			if err := finalizeROLIE(rolie, feed); err != nil {
+				return err
+			}
 		}
 
 		// Only write index.txt and changes.csv if configured.
 		if c.cfg.WriteIndices {
-			if err := updateIndices(folder, summaries); err != nil {
-				return err
+			for t, sums := range summaries {
+				folder, err := newFolder(tlp(t))
+				if err != nil {
+					return err
+				}
+				if err := updateIndices(folder, sums); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
 	}
 
-	return &result, doTransaction(c.cfg, t, transaction)
+	return &result, doTransaction(c.cfg, transaction)
 }
