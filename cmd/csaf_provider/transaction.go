@@ -53,8 +53,7 @@ func doTransaction(
 		webTLP := filepath.Join(wellknown, string(t))
 		oldDir, err := filepath.EvalSymlinks(webTLP)
 		if err != nil {
-			fmt.Printf("old dir lstat in newFolder failed: %v\n", err)
-			return "", err
+			return "", fmt.Errorf("old dir lstat in new folder failed %s: %w", webTLP, err)
 		}
 		folderTLP := filepath.Join(cfg.Folder, string(t))
 		newDir, err := util.MakeUniqDir(folderTLP)
@@ -115,7 +114,8 @@ func doTransaction(
 		symlink := filepath.Join(newDir, string(t))
 		if err := os.Symlink(newDir, symlink); err != nil {
 			removeAllNewFolders()
-			return err
+			errs = append(errs, err)
+			break
 		}
 		webTLP := filepath.Join(wellknown, string(t))
 		if err := os.Rename(symlink, webTLP); err != nil {
