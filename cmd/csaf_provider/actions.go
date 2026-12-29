@@ -601,6 +601,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 				if rolie, err = c.getROLIE(t, feedName, feed); err != nil {
 					return fmt.Errorf("loading rolie failed: %w", err)
 				}
+				rolies[feed] = rolie
 			}
 
 			var warns warnings
