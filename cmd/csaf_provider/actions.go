@@ -575,7 +575,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 			}
 
 			var (
-				ts = string(strings.ToLower(ex.TLPLabel))
+				ts = strings.ToLower(ex.TLPLabel)
 				t  = tlp(ts)
 			)
 			if !t.valid() || t == tlpCSAF {
@@ -605,7 +605,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 
 			var warns warnings
 
-			summaries[ex.TLPLabel] = append(summaries[ex.TLPLabel], summaryPath{
+			summaries[ts] = append(summaries[ts], summaryPath{
 				Filename: cleanFilename,
 				Summary:  *ex,
 			})
