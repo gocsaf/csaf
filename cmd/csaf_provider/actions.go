@@ -20,7 +20,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -176,7 +175,7 @@ func (c *controller) handleSignature(
 
 func (c *controller) tlpParam(r *http.Request) (tlp, error) {
 	t := tlp(strings.ToLower(r.FormValue("tlp")))
-	if slices.Contains(c.cfg.TLPs, t) {
+	if c.cfg.allowedTLP(t) {
 		return t, nil
 	}
 	return "", fmt.Errorf("unsupported TLP type '%s'", t)
@@ -585,6 +584,9 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 			// A TLP was forced, so block mismatching ones from docs.
 			if metadata.TLP != string(tlpCSAF) && ts != metadata.TLP {
 				return fmt.Errorf("mismatching tlp label in %q", cleanFilename)
+			}
+			if !c.cfg.allowedTLP(t) {
+				return fmt.Errorf("TLP %s is not accepted by this provider", ts)
 			}
 			folder, err := newFolder(t)
 			if err != nil {

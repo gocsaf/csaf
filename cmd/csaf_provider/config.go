@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -232,6 +233,11 @@ func getenv(env string, def string) string {
 		return def
 	}
 	return v
+}
+
+// allowedTLP checks if the given tlp should be accepted by the provider.
+func (cfg *config) allowedTLP(t tlp) bool {
+	return cfg.TLPs == nil || slices.Contains(cfg.TLPs, t)
 }
 
 // loadConfig extracts the config values from the config file. The path to the
