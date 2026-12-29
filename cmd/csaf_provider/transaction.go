@@ -111,20 +111,20 @@ func doTransaction(
 	var errs []error
 	// Switch directories.
 	for t, newDir := range newFolders {
+		webTLP := filepath.Join(wellknown, string(t))
+		oldDir, err := filepath.EvalSymlinks(webTLP)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
 		symlink := filepath.Join(newDir, string(t))
 		if err := os.Symlink(newDir, symlink); err != nil {
 			removeAllNewFolders()
 			errs = append(errs, err)
 			break
 		}
-		webTLP := filepath.Join(wellknown, string(t))
 		if err := os.Rename(symlink, webTLP); err != nil {
 			removeAllNewFolders()
-			errs = append(errs, err)
-			continue
-		}
-		oldDir, err := filepath.EvalSymlinks(webTLP)
-		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
