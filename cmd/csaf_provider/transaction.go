@@ -10,6 +10,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -52,6 +53,7 @@ func doTransaction(
 		webTLP := filepath.Join(wellknown, string(t))
 		oldDir, err := filepath.EvalSymlinks(webTLP)
 		if err != nil {
+			fmt.Printf("old dir lstat in newFolder failed: %v\n", err)
 			return "", err
 		}
 		folderTLP := filepath.Join(cfg.Folder, string(t))

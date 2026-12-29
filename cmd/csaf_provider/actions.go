@@ -524,14 +524,14 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 
 	gzipReader, err := gzip.NewReader(r.Body)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("wrapping gzip around request body failed: %w", err)
 	}
 	defer gzipReader.Close()
 	tarReader := tar.NewReader(gzipReader)
 
 	metadata, err := c.readMetadata(tarReader)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("reading metadata failed: %w", err)
 	}
 	passphrase := metadata.Passphrase
 
@@ -543,7 +543,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 	if c.cfg.RemoteValidator != nil {
 		rv, err = c.cfg.RemoteValidator.Open()
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("opening remote validator failed: %w", err)
 		}
 		if rv == nil {
 			return nil, errors.New("failed to initialize remote validator")
@@ -590,7 +590,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 			}
 			folder, err := newFolder(t)
 			if err != nil {
-				return err
+				return fmt.Errorf("new folder for %s failed: %w", t, err)
 			}
 			feedName := "csaf-feed-tlp-" + ts + ".json"
 			feed := filepath.Join(folder, feedName)
@@ -619,7 +619,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 			switch hdr, err = tarReader.Next(); {
 			case err != nil:
 				if !errors.Is(err, io.EOF) {
-					return err
+					return fmt.Errorf("tar stream is broken: %w", err)
 				}
 				// No more files
 				if c.cfg.UploadSignature {
@@ -629,7 +629,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 			case strings.EqualFold(filepath.Ext(hdr.Name), ".asc"):
 				// Fetch the signature
 				if signature, err = c.readSignature(tarReader); err != nil {
-					return err
+					return fmt.Errorf("reading signature failed: %w", err)
 				}
 			case c.cfg.UploadSignature:
 				return errors.New("missing signature")
@@ -640,19 +640,19 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 				pass: passphrase,
 			}, data)
 			if err != nil {
-				return err
+				return fmt.Errorf("handling signature failed: %w", err)
 			}
 
 			// extend the ROLIE feed.
 			if err := c.extendROLIE(rolie, cleanFilename, t, ex); err != nil {
-				return err
+				return fmt.Errorf("extending ROLIE failed: %w", err)
 			}
 
 			// If we have found dynamic categories merge them into
 			// the existing once.
 			if len(dynamicCategories) > 0 {
 				if err := c.mergeCategories(folder, t, dynamicCategories); err != nil {
-					return err
+					return fmt.Errorf("merging categories failed: %w", err)
 				}
 			}
 
@@ -661,13 +661,13 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 
 			subDir, err := c.createYearlySubfolder(folder, year)
 			if err != nil {
-				return err
+				return fmt.Errorf("creating yearly subfolder failed: %w", err)
 			}
 
 			fname := filepath.Join(subDir, cleanFilename)
 
 			if err := writeHashedFile(fname, cleanFilename, data, armored); err != nil {
-				return err
+				return fmt.Errorf("writing files failed: %w", err)
 			}
 
 			if len(result.FileResults) == 0 {
@@ -700,7 +700,7 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 
 		for feed, rolie := range rolies {
 			if err := finalizeROLIE(rolie, feed); err != nil {
-				return err
+				return fmt.Errorf("finalizing ROLIE failed: %w", err)
 			}
 		}
 
@@ -709,15 +709,18 @@ func (c *controller) bulkUpload(r *http.Request) (any, error) {
 			for t, sums := range summaries {
 				folder, err := newFolder(tlp(t))
 				if err != nil {
-					return err
+					return fmt.Errorf("new folder in writing indices failed: %w", err)
 				}
 				if err := updateIndices(folder, sums); err != nil {
-					return err
+					return fmt.Errorf("updating indices failed: %w", err)
 				}
 			}
 		}
 		return nil
 	}
-
-	return &result, doTransaction(c.cfg, transaction)
+	if err := doTransaction(c.cfg, transaction); err != nil {
+		fmt.Fprintf(os.Stderr, "transaction failed: %v\n", err)
+		return &result, err
+	}
+	return &result, nil
 }
