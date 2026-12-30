@@ -10,7 +10,6 @@ package main
 
 import (
 	"net/http"
-	"os"
 	"strings"
 )
 
@@ -23,7 +22,7 @@ func newPathInfoMux() *pathInfoMux {
 }
 
 func (pim *pathInfoMux) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
-	pi := os.Getenv("PATH_INFO")
+	pi := "/" + strings.TrimLeft(route(req), "/")
 	if h, ok := pim.routes[pi]; ok {
 		h.ServeHTTP(rw, req)
 		return

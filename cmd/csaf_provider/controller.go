@@ -68,8 +68,13 @@ func (c *controller) bind(pim *pathInfoMux) {
 		pim.handleFunc("/upload", c.auth(c.web(c.upload, "upload.html")))
 		pim.handleFunc("/create", c.auth(c.web(c.create, "create.html")))
 	}
-	pim.handleFunc("/api/upload", c.auth(api(c.upload)))
-	pim.handleFunc("/api/create", c.auth(api(c.create)))
+	c.bindAPI(pim, c.auth)
+}
+
+func (c *controller) bindAPI(pim *pathInfoMux, auth func(http.HandlerFunc) http.HandlerFunc) {
+	pim.handleFunc("/api/bulk_upload", auth(api(c.bulkUpload)))
+	pim.handleFunc("/api/upload", auth(api(c.upload)))
+	pim.handleFunc("/api/create", auth(api(c.create)))
 }
 
 // authenticate checks if the incoming request conforms with the
@@ -116,9 +121,7 @@ func (c *controller) authenticate(r *http.Request) bool {
 }
 
 // auth is a middleware to decorate endpoints with authentication.
-func (c *controller) auth(
-	fn func(http.ResponseWriter, *http.Request),
-) func(http.ResponseWriter, *http.Request) {
+func (c *controller) auth(fn http.HandlerFunc) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
 		if !c.authenticate(r) {
 			http.Error(rw, http.StatusText(http.StatusForbidden), http.StatusForbidden)

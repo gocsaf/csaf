@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -224,16 +225,28 @@ func (cfg *config) DynamicCategories() []string {
 	return cats
 }
 
+// getenv looks up an environment variable and returns it if found.
+// Else it returns the given default value.
+func getenv(env string, def string) string {
+	v, ok := os.LookupEnv(env)
+	if !ok {
+		return def
+	}
+	return v
+}
+
+// allowedTLP checks if the given tlp should be accepted by the provider.
+func (cfg *config) allowedTLP(t tlp) bool {
+	return cfg.TLPs == nil || slices.Contains(cfg.TLPs, t)
+}
+
 // loadConfig extracts the config values from the config file. The path to the
 // file is taken either from environment variable "CSAF_CONFIG" or from the
 // defined default path in "defaultConfigPath".
 // Default values are set in case some are missing in the file.
 // It returns these values in a struct and nil if there is no error.
 func loadConfig() (*config, error) {
-	path := os.Getenv(configEnv)
-	if path == "" {
-		path = defaultConfigPath
-	}
+	path := getenv(configEnv, defaultConfigPath)
 
 	// Preset defaults
 	cfg := config{
