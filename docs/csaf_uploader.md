@@ -32,6 +32,17 @@ Application Options:
 Help Options:
   -h, --help                                Show this help message
 ```
+
+`advisories` is a list of CSAF advisories in the file system. This list can also
+contains directories. These are traversed recursivly and all advisories which are
+found during this traversal are uploaded. All uploads are performed as one transaction
+to guarantee that the provider will be kept in a consistent state.
+
+If you omit the `-t` or `--tlp` flag the TLP label will be taken from the
+advisories themselfs. This is handled by the provider which the files are uploaded
+to. If you want to ensure that adivisores are filed under specific TLP label
+use the `-t` flag.
+
 E.g. creating the initial directories and files.
 This must only be done once, as subsequent `create` calls to the
 [csaf_provider](../docs/csaf_provider.md)
